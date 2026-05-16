@@ -5,8 +5,7 @@ const { sendSuccess, sendError, sendBadRequest } = require("../../utils/response
 
 const checkIn = async (req, res) => {
   try {
-    const { lat, lng } = req.body;
-    const record = await attendanceEmployeeService.employeeCheckIn(req.user?._id, { lat, lng });
+    const record = await attendanceEmployeeService.employeeCheckIn(req.user?._id);
     return sendSuccess(res, record, "Checked in successfully", 201);
   } catch (error) {
     if (error.statusCode === 400) {

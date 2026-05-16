@@ -21,30 +21,12 @@ const getUserEmployee = async (userId) => {
   return user.employee;
 };
 
-const OFFICE_LAT = 20.324516918102926;
-const OFFICE_LNG = 85.81699229181855;
-const MAX_DISTANCE_METERS = 50;
-
-const employeeCheckIn = async (userId, locationPayload) => {
+const employeeCheckIn = async (userId) => {
   const employee = await getUserEmployee(userId);
   const todayDateObj = new Date();
   
   if (todayDateObj.getDay() === 0 || todayDateObj.getDay() === 6) {
     const err = new Error("Check-in is disabled on weekends (Mon-Fri only)");
-    err.statusCode = 400;
-    throw err;
-  }
-
-  if (!locationPayload || !locationPayload.lat || !locationPayload.lng) {
-    const err = new Error("Location access is required to check in. Please enable GPS permissions.");
-    err.statusCode = 400;
-    throw err;
-  }
-
-  const { lat, lng } = locationPayload;
-  const distance = calculateDistance(OFFICE_LAT, OFFICE_LNG, lat, lng);
-  if (distance > MAX_DISTANCE_METERS) {
-    const err = new Error(`You are too far from the office (${Math.round(distance)}m). Required: 50m. Your device reported: ${lat.toFixed(5)}, ${lng.toFixed(5)}`);
     err.statusCode = 400;
     throw err;
   }
@@ -88,7 +70,6 @@ const employeeCheckIn = async (userId, locationPayload) => {
   if (record) {
     record.checkIn = checkIn;
     record.status = status;
-    record.location = { lat, lng };
     await record.save();
   } else {
     record = await Attendance.create({
@@ -96,7 +77,6 @@ const employeeCheckIn = async (userId, locationPayload) => {
       date: new Date(todayStr),
       status,
       checkIn,
-      location: { lat, lng },
     });
   }
 
