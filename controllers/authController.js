@@ -21,7 +21,7 @@ const register = async (req, res) => {
     } catch (error) {
         return res.status(resolveStatusCode(error, 400)).json({
             success: false,
-            message: "Registration failed",
+            message: error.message || "Registration failed",
             error: error.message,
         });
     }
@@ -34,7 +34,7 @@ const login = async (req, res) => {
     } catch (error) {
         return res.status(resolveStatusCode(error, 500)).json({
             success: false,
-            message: "Login failed",
+            message: error.message || "Login failed",
             error: error.message,
         });
     }

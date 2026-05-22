@@ -4,10 +4,14 @@
 const calculateHours = (checkIn, checkOut) => {
   try {
     const toMinutes = (timeStr) => {
-      const [time, period] = timeStr.split(" ");
-      let [hours, minutes] = time.split(":").map(Number);
-      if (period === "PM" && hours !== 12) hours += 12;
-      if (period === "AM" && hours === 12) hours = 0;
+      if (!timeStr) return null;
+      const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+      if (!match) return 0;
+      let hours = Number(match[1]);
+      const minutes = Number(match[2]);
+      const upperPeriod = match[3].toUpperCase();
+      if (upperPeriod === "PM" && hours !== 12) hours += 12;
+      if (upperPeriod === "AM" && hours === 12) hours = 0;
       return hours * 60 + minutes;
     };
 
