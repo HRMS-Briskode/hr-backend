@@ -49,6 +49,12 @@ app.use("/api/announcements", require("./routes/announcementRoutes"));
 app.use("/api/wages", require("./routes/wageRoutes"));
 app.use("/api/workers", require("./routes/workerRoutes"));
 app.use("/api/expenditure", require("./routes/expenditureRoutes"));
+
+// Client & Billing Routes
+app.use("/api/clients", require("./routes/clientRoutes"));
+app.use("/api/quotations", require("./routes/quotationRoutes"));
+app.use("/api/invoices", require("./routes/invoiceRoutes"));
+
 // ─── Start Server ──────────────────────────────────────────────
 const PORT = process.env.PORT || 7000;
 app.listen(PORT, () => {

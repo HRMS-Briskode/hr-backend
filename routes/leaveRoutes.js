@@ -1,7 +1,7 @@
 // @ts-nocheck
 const express = require("express");
 const leaveController = require("../controllers/employee/leaveController");
-const { protect, authorizeRoles, authorizeRolesOrHR } = require("../middleware/authMiddleware");
+const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 const {
 	validateCreateLeaveInput,
 	validateEmployeeIdQuery,
@@ -22,7 +22,7 @@ router.post("/", protect, validateCreateLeaveInput, leaveController.createLeave)
 router.put(
 	"/:leaveId",
 	protect,
-	authorizeRolesOrHR("admin"),
+	authorizeRoles("admin"),
 	validateUpdateLeaveStatusInput,
 	leaveController.updateLeave
 );

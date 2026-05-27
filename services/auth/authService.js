@@ -25,7 +25,9 @@ const registerUser = async ({ name, email, password, role, employee }) => {
 };
 
 const loginUser = async ({ email, password, role }) => {
-  const user = await User.findOne({ email: email.toLowerCase() }).select("+password");
+  const user = await User.findOne({ email: email.toLowerCase() })
+    .select("+password")
+    .populate("employee", "department designation");
   if (!user) {
     throw withStatus("Invalid email or password", 401);
   }

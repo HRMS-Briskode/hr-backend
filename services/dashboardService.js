@@ -7,6 +7,9 @@ const Performance = require("../models/Performance");
 const Tracking = require("../models/Tracking");
 const User = require("../models/User");
 const Leave = require("../models/Leave");
+const Client = require("../models/Client");
+const Quotation = require("../models/Quotation");
+const Invoice = require("../models/Invoice");
 const {
   createAttendanceSummary,
   createGradeDistribution,
@@ -120,6 +123,7 @@ const getDashboardStats = async () => {
     recentLeaveRequests,
     recentEmployees,
     birthdayEmployees,
+    billing: await getBillingStats(),
   };
 };
 
@@ -177,6 +181,26 @@ const getEmployeeDashboardStats = async (userId) => {
     performance: latestPerformance,
     tracking: latestTracking,
   };
+};
+
+const getBillingStats = async () => {
+  const totalClients = await Client.countDocuments({ is_deleted: false });
+  const totalQuotations = await Quotation.countDocuments({ is_deleted: false });
+  const totalInvoices = await Invoice.countDocuments({ is_deleted: false });
+
+  const revenueResult = await Invoice.aggregate([
+    { $match: { is_deleted: false, paymentStatus: "Paid" } },
+    { $group: { _id: null, total: { $sum: "$amount" } } },
+  ]);
+  const revenueGenerated = revenueResult.length > 0 ? revenueResult[0].total : 0;
+
+  const pendingAmountResult = await Invoice.aggregate([
+    { $match: { is_deleted: false, paymentStatus: { $in: ["Unpaid", "Partial", "Overdue"] } } },
+    { $group: { _id: null, total: { $sum: "$amount" } } },
+  ]);
+  const pendingPayments = pendingAmountResult.length > 0 ? pendingAmountResult[0].total : 0;
+
+  return { totalClients, totalQuotations, totalInvoices, revenueGenerated, pendingPayments };
 };
 
 module.exports = {

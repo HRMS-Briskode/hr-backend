@@ -63,31 +63,23 @@ const protect = async (req, res, next) => {
 };
 
 const authorizeRoles = (...roles) => {
-    return (req, res, next) => {
-        // req.user was set by the protect middleware above
-        if (!roles.includes(req.user.role)) {
-            return res.status(403).json({
-                success: false,
-                message: `Access denied. Role '${req.user.role}' is not allowed to perform this action. Required: ${roles.join(", ")}`,
-            });
-        }
-        next();
-    };
-};
-
-const authorizeRolesOrHR = (...roles) => {
     return async (req, res, next) => {
+        // req.user was set by the protect middleware above
         if (roles.includes(req.user.role)) {
             return next();
         }
-        
-        if (req.user.role === "employee") {
+
+        // Grant access if the user is an employee in the HR department/designation and "admin" is allowed
+        if (roles.includes("admin") && req.user.role === "employee" && req.user.employee) {
             try {
-                // To avoid circular dependency or import issues, require it locally or globally.
                 const Employee = require("../models/Employee");
                 const emp = await Employee.findById(req.user.employee);
-                if (emp && emp.department === "HR") {
-                    return next();
+                if (emp) {
+                    const dept = (emp.department || "").toLowerCase();
+                    const desg = (emp.designation || "").toLowerCase();
+                    if (dept === "hr" || desg === "hr") {
+                        return next();
+                    }
                 }
             } catch (err) {
                 console.error("HR Authorization error:", err);
@@ -96,9 +88,9 @@ const authorizeRolesOrHR = (...roles) => {
 
         return res.status(403).json({
             success: false,
-            message: `Access denied. Admins or HR employees only.`,
+            message: `Access denied. Role '${req.user.role}' is not allowed to perform this action. Required: ${roles.join(", ")}`,
         });
     };
 };
 
-module.exports = { protect, authorizeRoles, authorizeRolesOrHR };
+module.exports = { protect, authorizeRoles };

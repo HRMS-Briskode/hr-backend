@@ -12,7 +12,9 @@ const pickUserData = (user) => {
     email: user.email,
     role: user.role,
     isActive: user.isActive,
-    employee: user.employee,
+    employee: user.employee?._id || user.employee,
+    department: user.employee?.department || null,
+    designation: user.employee?.designation || null,
     lastLogin: user.lastLogin,
   };
 };
