@@ -8,6 +8,7 @@ const {
   buildDateRangeForMonth,
   summariseRecords,
 } = require("../../utils/attendanceHelpers");
+const { normalizeTime12 } = require("../../utils/attendanceTime");
 
 const getAttendance = async ({ date, employeeId, month, year }) => {
   const filter = {};
@@ -67,13 +68,16 @@ const markAttendance = async (body) => {
     throw err;
   }
 
+  const normCheckIn = normalizeTime12(checkIn);
+  const normCheckOut = normalizeTime12(checkOut);
+
   const record = await Attendance.create({
     employee,
     date:        new Date(date),
     status,
-    checkIn:     checkIn    || "",
-    checkOut:    checkOut   || "",
-    hoursWorked: checkIn && checkOut ? calculateHours(checkIn, checkOut) : 0,
+    checkIn:     normCheckIn,
+    checkOut:    normCheckOut,
+    hoursWorked: normCheckIn && normCheckOut ? calculateHours(normCheckIn, normCheckOut) : 0,
     leaveType:   leaveType  || "",
     remarks:     remarks    || "",
   });
@@ -103,16 +107,20 @@ const markBulkAttendance = async ({ date, records }) => {
   // Only process employees not yet marked
   const newRecords = records
     .filter((r) => !alreadyMarked.has(r.employee.toString()))
-    .map((r) => ({
-      employee:    r.employee,
-      date:        new Date(date),
-      status:      r.status    || "Present",
-      checkIn:     r.checkIn   || "",
-      checkOut:    r.checkOut  || "",
-      hoursWorked: r.checkIn && r.checkOut ? calculateHours(r.checkIn, r.checkOut) : 0,
-      leaveType:   r.leaveType || "",
-      remarks:     r.remarks   || "",
-    }));
+    .map((r) => {
+      const normCheckIn = normalizeTime12(r.checkIn);
+      const normCheckOut = normalizeTime12(r.checkOut);
+      return {
+        employee:    r.employee,
+        date:        new Date(date),
+        status:      r.status    || "Present",
+        checkIn:     normCheckIn,
+        checkOut:    normCheckOut,
+        hoursWorked: normCheckIn && normCheckOut ? calculateHours(normCheckIn, normCheckOut) : 0,
+        leaveType:   r.leaveType || "",
+        remarks:     r.remarks   || "",
+      };
+    });
 
   if (newRecords.length === 0) {
     return {
@@ -137,13 +145,16 @@ const markBulkAttendance = async ({ date, records }) => {
 const updateAttendance = async (id, body) => {
   const { status, checkIn, checkOut, leaveType, remarks } = body;
 
+  const normCheckIn = normalizeTime12(checkIn);
+  const normCheckOut = normalizeTime12(checkOut);
+
   const record = await Attendance.findByIdAndUpdate(
     id,
     {
       status,
-      checkIn,
-      checkOut,
-      hoursWorked: checkIn && checkOut ? calculateHours(checkIn, checkOut) : 0,
+      checkIn:     normCheckIn,
+      checkOut:    normCheckOut,
+      hoursWorked: normCheckIn && normCheckOut ? calculateHours(normCheckIn, normCheckOut) : 0,
       leaveType,
       remarks,
     },

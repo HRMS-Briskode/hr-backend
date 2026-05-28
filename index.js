@@ -54,6 +54,7 @@ app.use("/api/expenditure", require("./routes/expenditureRoutes"));
 app.use("/api/clients", require("./routes/clientRoutes"));
 app.use("/api/quotations", require("./routes/quotationRoutes"));
 app.use("/api/invoices", require("./routes/invoiceRoutes"));
+app.use("/api/settings/company", require("./routes/companyRoutes"));
 
 // ─── Start Server ──────────────────────────────────────────────
 const PORT = process.env.PORT || 7000;

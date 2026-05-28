@@ -2,6 +2,7 @@ const invoiceService = require("../../services/invoice/invoiceService");
 const { sendSuccess, sendError, sendNotFound } = require("../../utils/responseHandler");
 const { generateInvoicePDF } = require("../../utils/pdfGenerator");
 const emailService = require("../../services/emailService");
+const CompanySetting = require("../../models/CompanySetting");
 
 const getAll = async (req, res) => {
   try {
@@ -74,7 +75,8 @@ const updatePaymentStatus = async (req, res) => {
 const generatePDF = async (req, res) => {
   try {
     const invoice = await invoiceService.getById(req.params.id);
-    const pdfBuffer = generateInvoicePDF(invoice);
+    const companySettings = await CompanySetting.findOne();
+    const pdfBuffer = generateInvoicePDF(invoice, companySettings);
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename=invoice-${invoice.invoiceNumber}.pdf`);
@@ -88,14 +90,15 @@ const sendEmail = async (req, res) => {
   try {
     const invoice = await invoiceService.getById(req.params.id);
     const client = invoice.clientId;
+    const companySettings = await CompanySetting.findOne();
 
-    const pdfBuffer = generateInvoicePDF(invoice);
+    const pdfBuffer = generateInvoicePDF(invoice, companySettings);
     const base64PDF = pdfBuffer.toString("base64");
 
     await emailService.sendInvoiceEmail({
       to: client.email,
-      subject: `Invoice ${invoice.invoiceNumber} from ${process.env.COMPANY_NAME || "Company"}`,
-      text: `Dear ${client.name},\n\nPlease find attached the invoice ${invoice.invoiceNumber} for your reference.\n\nTotal Amount: ₹${invoice.amount.toLocaleString("en-IN")}\nDue Date: ${new Date(invoice.dueDate).toLocaleDateString("en-IN")}\n\nRegards,\n${process.env.COMPANY_NAME || "Company"}`,
+      subject: `Invoice ${invoice.invoiceNumber} from ${(companySettings && companySettings.name) || process.env.COMPANY_NAME || "Company"}`,
+      text: `Dear ${client.name},\n\nPlease find attached the invoice ${invoice.invoiceNumber} for your reference.\n\nTotal Amount: ₹${invoice.amount.toLocaleString("en-IN")}\nDue Date: ${new Date(invoice.dueDate).toLocaleDateString("en-IN")}\n\nRegards,\n${(companySettings && companySettings.name) || process.env.COMPANY_NAME || "Company"}`,
       pdfBuffer: base64PDF,
       filename: `invoice-${invoice.invoiceNumber}.pdf`,
     });

@@ -1,0 +1,25 @@
+const mongoose = require("mongoose");
+
+const companySettingSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, default: "Briskode Technology Pvt. Ltd." },
+    address: { type: String, required: true, default: "Plot No-222, District Center,\nBhubaneswar - 751001" },
+    gstin: { type: String, required: true, default: "21AAMCB1486G1ZT" },
+    state: { type: String, required: true, default: "Odisha" },
+    stateCode: { type: String, default: "21" },
+    contact: { type: String, required: true, default: "9348354248, 7978207390" },
+    email: { type: String, default: "info@briskode.com" },
+    bank: {
+      holder: { type: String, default: "Briskode Technology Pvt. Ltd." },
+      bank: { type: String, default: "HDFC Bank" },
+      account: { type: String, default: "50200087663786" },
+      branch: { type: String, default: "Infocity" },
+      ifsc: { type: String, default: "HDFC0004013" },
+    },
+    logo: { type: String, default: "" }, // Base64 string
+    signature: { type: String, default: "" }, // Base64 string
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model("CompanySetting", companySettingSchema);

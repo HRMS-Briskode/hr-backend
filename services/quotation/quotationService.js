@@ -18,7 +18,7 @@ const getAll = async (query = {}) => {
 
   const [quotations, total] = await Promise.all([
     Quotation.find(filter)
-      .populate("clientId", "name companyName email phone")
+      .populate("clientId", "name companyName email phone address gstNumber")
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit),

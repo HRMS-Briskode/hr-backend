@@ -40,6 +40,7 @@ const buildCreateEmployeeData = (payload, normalizedEmail) => {
     status,
     salary,
     role,
+    aadharNumber,
     bankName,
     accountNumber,
     ifscCode,
@@ -62,6 +63,7 @@ const buildCreateEmployeeData = (payload, normalizedEmail) => {
     status,
     salary,
     role,
+    aadharNumber,
     bankInfo: {
       bankName,
       accountNumber,

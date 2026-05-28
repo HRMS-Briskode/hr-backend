@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const clientSchema = new mongoose.Schema(
   {
+    clientId: { type: String, unique: true },
     name: { type: String, required: true, trim: true },
     companyName: { type: String, required: true, trim: true },
     email: { type: String, required: true, trim: true, lowercase: true },

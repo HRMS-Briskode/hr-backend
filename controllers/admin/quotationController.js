@@ -3,6 +3,7 @@ const { sendSuccess, sendError, sendNotFound } = require("../../utils/responseHa
 const { generateQuotationPDF } = require("../../utils/pdfGenerator");
 const emailService = require("../../services/emailService");
 const Client = require("../../models/Client");
+const CompanySetting = require("../../models/CompanySetting");
 
 const getAll = async (req, res) => {
   try {
@@ -65,7 +66,8 @@ const updateStatus = async (req, res) => {
 const generatePDF = async (req, res) => {
   try {
     const quotation = await quotationService.getById(req.params.id);
-    const pdfBuffer = generateQuotationPDF(quotation);
+    const companySettings = await CompanySetting.findOne();
+    const pdfBuffer = generateQuotationPDF(quotation, companySettings);
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename=quotation-${quotation.quotationNumber}.pdf`);
@@ -79,14 +81,15 @@ const sendEmail = async (req, res) => {
   try {
     const quotation = await quotationService.getById(req.params.id);
     const client = quotation.clientId;
+    const companySettings = await CompanySetting.findOne();
 
-    const pdfBuffer = generateQuotationPDF(quotation);
+    const pdfBuffer = generateQuotationPDF(quotation, companySettings);
     const base64PDF = pdfBuffer.toString("base64");
 
     await emailService.sendQuotationEmail({
       to: client.email,
-      subject: `Quotation ${quotation.quotationNumber} from ${process.env.COMPANY_NAME || "Company"}`,
-      text: `Dear ${client.name},\n\nPlease find attached the quotation ${quotation.quotationNumber} for your requested services.\n\nTotal Amount: ₹${quotation.total.toLocaleString("en-IN")}\nValid Till: ${new Date(quotation.validTill).toLocaleDateString("en-IN")}\n\nRegards,\n${process.env.COMPANY_NAME || "Company"}`,
+      subject: `Quotation ${quotation.quotationNumber} from ${(companySettings && companySettings.name) || process.env.COMPANY_NAME || "Company"}`,
+      text: `Dear ${client.name},\n\nPlease find attached the quotation ${quotation.quotationNumber} for your requested services.\n\nTotal Amount: ₹${quotation.total.toLocaleString("en-IN")}\nValid Till: ${new Date(quotation.validTill).toLocaleDateString("en-IN")}\n\nRegards,\n${(companySettings && companySettings.name) || process.env.COMPANY_NAME || "Company"}`,
       pdfBuffer: base64PDF,
       filename: `quotation-${quotation.quotationNumber}.pdf`,
     });

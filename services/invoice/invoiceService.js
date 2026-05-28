@@ -19,7 +19,7 @@ const getAll = async (query = {}) => {
 
   const [invoices, total] = await Promise.all([
     Invoice.find(filter)
-      .populate("clientId", "name companyName email phone")
+      .populate("clientId", "name companyName email phone address gstNumber")
       .populate("quotationId", "quotationNumber")
       .sort({ createdAt: -1 })
       .skip(skip)

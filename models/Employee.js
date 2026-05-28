@@ -37,6 +37,11 @@ const employeeSchema = new mongoose.Schema(
             type: String,
             trim: true,
         },
+        aadharNumber: {
+            type: String,
+            trim: true,
+            default: "",
+        },
 
         // ─── Job Info ──────────────────────────────────────────────
         employeeId: {

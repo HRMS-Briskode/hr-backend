@@ -16,6 +16,7 @@ const {
   createEmployeeAttendanceSummary,
   createEmployeeProfilePayload,
 } = require("../utils/dashboardHelpers");
+const { buildPayrollSummaryStats } = require("../utils/payrollHelpers");
 
 const withStatus = (message, statusCode) => {
   const error = new Error(message);
@@ -51,9 +52,7 @@ const getDashboardStats = async () => {
   const attendanceSummary = createAttendanceSummary(attendanceToday);
 
   const payrollRecords = await Payroll.find({ month: currentMonth, year: currentYear });
-  const totalPayroll = payrollRecords.reduce((sum, payroll) => sum + (payroll.netSalary || 0), 0);
-  const paidCount = payrollRecords.filter((payroll) => payroll.status === "Paid").length;
-  const pendingCount = payrollRecords.filter((payroll) => payroll.status !== "Paid").length;
+  const payrollStats = buildPayrollSummaryStats(payrollRecords);
 
   const performanceRecords = await Performance.find({ year: currentYear });
   const avgScore = performanceRecords.length > 0
@@ -104,10 +103,10 @@ const getDashboardStats = async () => {
     },
     attendance: attendanceSummary,
     payroll: {
-      totalExpense: totalPayroll,
-      paid: paidCount,
-      pending: pendingCount,
-      totalRecords: payrollRecords.length,
+      totalExpense: payrollStats.totalPayroll,
+      paid: payrollStats.paidCount,
+      pending: payrollStats.pendingCount,
+      totalRecords: payrollStats.totalRecords,
     },
     performance: {
       avgScore,
