@@ -1,7 +1,7 @@
 // @ts-nocheck
 
 const SHIFT_START = "10:00 AM";
-const LATE_GRACE_MINUTES = 15;
+const LATE_GRACE_MINUTES = 30;
 const HALF_DAY_HOURS = 4;
 
 const toMinutes = (timeStr) => {
@@ -38,6 +38,12 @@ const resolveCheckInStatus = (checkIn) => {
   const checkInMinutes = toMinutes(checkIn);
   const shiftStartMinutes = toMinutes(SHIFT_START);
   if (checkInMinutes === null || shiftStartMinutes === null) return "Present";
+  
+  // After 1:00 PM (13:00 -> 780 minutes) is Half Day
+  if (checkInMinutes >= 780) {
+    return "Half Day";
+  }
+  
   return checkInMinutes > shiftStartMinutes + LATE_GRACE_MINUTES ? "Late" : "Present";
 };
 
@@ -63,6 +69,13 @@ const normalizeTime12 = (timeStr) => {
   return timeStr;
 };
 
+const canCheckIn = (checkIn) => {
+  const checkInMinutes = toMinutes(checkIn);
+  const shiftStartMinutes = toMinutes(SHIFT_START);
+  if (checkInMinutes === null || shiftStartMinutes === null) return true;
+  return checkInMinutes >= shiftStartMinutes;
+};
+
 module.exports = {
   SHIFT_START,
   LATE_GRACE_MINUTES,
@@ -70,4 +83,5 @@ module.exports = {
   formatTime12,
   resolveCheckInStatus,
   normalizeTime12,
+  canCheckIn,
 };
