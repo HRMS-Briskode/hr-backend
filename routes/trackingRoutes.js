@@ -12,9 +12,9 @@ const {
 } = require("../controllers/admin/trackingController");
 
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
+const { uploadImage } = require("../middleware/uploadMiddleware");
 
-
-router.post("/log", protect, logLocation);
+router.post("/log", protect, uploadImage, logLocation);
 
 // ─── HR Dashboard Endpoints ───────────────────────────────────
 

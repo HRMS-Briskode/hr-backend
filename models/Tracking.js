@@ -52,6 +52,11 @@ const trackingSchema = new mongoose.Schema(
             default: "",
         },
 
+        visitImage: {
+            type: String,
+            default: "",
+        },
+
         // ─── Date of this ping (for filtering by day) ─────────────
         date: {
             type: Date,
