@@ -143,6 +143,109 @@ const getPayrollStats = async (req, res) => {
   }
 };
 
+const getRazorpayInstance = require("../../config/razorpay");
+const crypto = require("crypto");
+const Payroll = require("../../models/Payroll");
+
+const createRazorpayOrder = async (req, res) => {
+  try {
+    const payroll = await Payroll.findById(req.params.id);
+    if (!payroll) {
+      return res.status(404).json({ success: false, message: "Payroll record not found" });
+    }
+
+    if (payroll.payment?.status === "Paid") {
+      return res.status(400).json({ success: false, message: "Payroll is already paid" });
+    }
+
+    const gross = Number(payroll.earnings?.basic || 0) + Number(payroll.earnings?.hra || 0) + Number(payroll.earnings?.bonus || 0);
+    const totalDeductions = Number(payroll.deductions?.pf || 0) + Number(payroll.deductions?.ptax || 0) + Number(payroll.deductions?.esi || 0) + Number(payroll.deductions?.leaveDeduction || 0);
+    const net = gross - totalDeductions;
+
+    if (net <= 0) {
+      return res.status(400).json({ success: false, message: "Net payable must be greater than 0" });
+    }
+
+    const options = {
+      amount: Math.round(net * 100), // in paise
+      currency: "INR",
+      receipt: `pay_${payroll._id}`,
+    };
+
+    const razorpay = getRazorpayInstance();
+    const order = await razorpay.orders.create(options);
+
+    return res.status(200).json({
+      success: true,
+      key_id: process.env.RAZORPAY_KEY_ID,
+      order,
+    });
+  } catch (error) {
+    console.error("[Razorpay Order Error]", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to create Razorpay order",
+      error: error?.error?.description || error?.message || "Unknown error",
+      razorpayError: error?.error || null,
+    });
+  }
+};
+
+const verifyRazorpayPayment = async (req, res) => {
+  try {
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({
+        success: false,
+        message: "razorpay_order_id, razorpay_payment_id, and razorpay_signature are required",
+      });
+    }
+
+    const secret = process.env.RAZORPAY_KEY_SECRET;
+    const generated_signature = crypto
+      .createHmac("sha256", secret)
+      .update(razorpay_order_id + "|" + razorpay_payment_id)
+      .digest("hex");
+
+    if (generated_signature !== razorpay_signature) {
+      return res.status(400).json({
+        success: false,
+        message: "Payment verification failed. Invalid signature.",
+      });
+    }
+
+    const payroll = await Payroll.findByIdAndUpdate(
+      req.params.id,
+      {
+        "payment.status": "Paid",
+        "payment.date": new Date(),
+        "payment.mode": "Razorpay",
+        "payment.razorpayOrderId": razorpay_order_id,
+        "payment.razorpayPaymentId": razorpay_payment_id,
+        "payment.razorpaySignature": razorpay_signature,
+      },
+      { new: true }
+    ).populate("employee", "firstName lastName employeeId");
+
+    if (!payroll) {
+      return res.status(404).json({ success: false, message: "Payroll record not found" });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Payroll payment processed successfully via Razorpay for ${payroll.employee.firstName} ${payroll.employee.lastName}`,
+      data: payroll,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Error verifying Razorpay payment",
+      error: error.message,
+    });
+  }
+};
+
 module.exports = {
   getPayrolls,
   getPayrollById,
@@ -152,4 +255,6 @@ module.exports = {
   markAsPaid,
   deletePayroll,
   getPayrollStats,
+  createRazorpayOrder,
+  verifyRazorpayPayment,
 };

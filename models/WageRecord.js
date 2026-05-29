@@ -60,8 +60,20 @@ const wageRecordSchema = new mongoose.Schema(
         },
         paymentMethod: {
             type: String,
-            enum: ["Bank Transfer", "Cash", "Cheque", ""],
+            enum: ["Bank Transfer", "Cash", "Cheque", "Razorpay", ""],
             default: "",
+        },
+        razorpayOrderId: {
+            type: String,
+            default: null,
+        },
+        razorpayPaymentId: {
+            type: String,
+            default: null,
+        },
+        razorpaySignature: {
+            type: String,
+            default: null,
         },
     },
     { timestamps: true }

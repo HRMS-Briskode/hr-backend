@@ -85,11 +85,23 @@ const payrollSchema = new mongoose.Schema(
             },
             mode: {
                 type: String,
-                enum: ["Bank Transfer", "Cash", "Cheque", ""],
+                enum: ["Bank Transfer", "Cash", "Cheque", "Razorpay", ""],
                 default: "",
             },
             date: {
                 type: Date,
+            },
+            razorpayOrderId: {
+                type: String,
+                default: null,
+            },
+            razorpayPaymentId: {
+                type: String,
+                default: null,
+            },
+            razorpaySignature: {
+                type: String,
+                default: null,
             },
         },
     },
