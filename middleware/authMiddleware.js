@@ -69,6 +69,11 @@ const authorizeRoles = (...roles) => {
             return next();
         }
 
+        // Grant access if the user's role is "hr" and "admin" is allowed
+        if (roles.includes("admin") && req.user.role === "hr") {
+            return next();
+        }
+
         // Grant access if the user is an employee in the HR department/designation and "admin" is allowed
         if (roles.includes("admin") && req.user.role === "employee" && req.user.employee) {
             try {

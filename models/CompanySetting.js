@@ -18,6 +18,8 @@ const companySettingSchema = new mongoose.Schema(
     },
     logo: { type: String, default: "" }, // Base64 string
     signature: { type: String, default: "" }, // Base64 string
+    latitude: { type: Number, default: 20.296059 },
+    longitude: { type: Number, default: 85.824539 },
   },
   { timestamps: true }
 );

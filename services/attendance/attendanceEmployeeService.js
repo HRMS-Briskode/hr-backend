@@ -3,6 +3,7 @@
 const Attendance = require("../../models/Attendance");
 const User = require("../../models/User");
 const Leave = require("../../models/Leave");
+const CompanySetting = require("../../models/CompanySetting");
 const { calculateHours, buildDateRangeForDay, calculateDistance } = require("../../utils/attendanceHelpers");
 const { formatTime12, resolveCheckInStatus, HALF_DAY_HOURS, canCheckIn } = require("../../utils/attendanceTime");
 
@@ -21,7 +22,7 @@ const getUserEmployee = async (userId) => {
   return user.employee;
 };
 
-const employeeCheckIn = async (userId) => {
+const employeeCheckIn = async (userId, coords) => {
   const employee = await getUserEmployee(userId);
   const todayDateObj = new Date();
   
@@ -64,6 +65,28 @@ const employeeCheckIn = async (userId) => {
     throw err;
   }
 
+  // ── Geofencing radius validation ──
+  if (!coords || coords.latitude === undefined || coords.longitude === undefined) {
+    const err = new Error("Location coordinates are required to check-in");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const companySettings = await CompanySetting.findOne();
+  if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
+    const distance = calculateDistance(
+      Number(coords.latitude),
+      Number(coords.longitude),
+      Number(companySettings.latitude),
+      Number(companySettings.longitude)
+    );
+    if (distance > 50) {
+      const err = new Error(`Check-in failed: You must be within 50 meters of the office. (Current distance: ${Math.round(distance)}m)`);
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
   const checkIn = formatTime12(new Date());
   if (!canCheckIn(checkIn)) {
     const err = new Error("Check-in is not allowed before 10:00 AM");
@@ -75,6 +98,7 @@ const employeeCheckIn = async (userId) => {
   if (record) {
     record.checkIn = checkIn;
     record.status = status;
+    record.location = { lat: coords.latitude, lng: coords.longitude };
     await record.save();
   } else {
     record = await Attendance.create({
@@ -82,6 +106,7 @@ const employeeCheckIn = async (userId) => {
       date: new Date(todayStr),
       status,
       checkIn,
+      location: { lat: coords.latitude, lng: coords.longitude },
     });
   }
 
