@@ -62,6 +62,16 @@ const attendanceSchema = new mongoose.Schema(
                 default: null,
             },
         },
+        checkOutLocation: {
+            lat: {
+                type: Number,
+                default: null,
+            },
+            lng: {
+                type: Number,
+                default: null,
+            },
+        },
     },
     {
         timestamps: true, // auto adds createdAt and updatedAt

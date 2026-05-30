@@ -1,14 +1,27 @@
 // @ts-nocheck
 
 const employeeService = require("../../services/employee/employeeService");
+const Employee = require("../../models/Employee");
 const resolveStatusCode = (error, fallback = 500) => error?.statusCode || fallback;
 
 const getAllEmployees = async (req, res) => {
     try {
         let employees = await employeeService.getAllEmployees(req.query);
         
-        // Filter sensitive data if user is a regular employee
-        if (req.user.role === "employee") {
+        // Filter sensitive data if user is a regular employee (not admin, hr, or an employee in the HR department)
+        let shouldFilter = req.user.role === "employee";
+        if (shouldFilter && req.user.employee) {
+            const currentEmp = await Employee.findById(req.user.employee);
+            if (currentEmp) {
+                const dept = (currentEmp.department || "").toLowerCase();
+                const desg = (currentEmp.designation || "").toLowerCase();
+                if (dept === "hr" || desg === "hr") {
+                    shouldFilter = false;
+                }
+            }
+        }
+
+        if (shouldFilter) {
             employees = employees.map(emp => ({
                 _id: emp._id,
                 firstName: emp.firstName,

@@ -18,7 +18,8 @@ const checkIn = async (req, res) => {
 
 const checkOut = async (req, res) => {
   try {
-    const record = await attendanceEmployeeService.employeeCheckOut(req.user?._id);
+    const { latitude, longitude } = req.body || {};
+    const record = await attendanceEmployeeService.employeeCheckOut(req.user?._id, { latitude, longitude });
     return sendSuccess(res, record, "Checked out successfully");
   } catch (error) {
     if (error.statusCode === 400) {

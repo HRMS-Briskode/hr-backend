@@ -114,7 +114,7 @@ const employeeCheckIn = async (userId, coords) => {
   return record;
 };
 
-const employeeCheckOut = async (userId) => {
+const employeeCheckOut = async (userId, coords) => {
   const employee = await getUserEmployee(userId);
   const todayStr = new Date().toISOString().split("T")[0];
   const todayRange = buildDateRangeForDay(todayStr);
@@ -141,11 +141,34 @@ const employeeCheckOut = async (userId) => {
     throw err;
   }
 
+  // ── Geofencing radius validation ──
+  if (!coords || coords.latitude === undefined || coords.longitude === undefined) {
+    const err = new Error("Location coordinates are required to check-out");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const companySettings = await CompanySetting.findOne();
+  if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
+    const distance = calculateDistance(
+      Number(coords.latitude),
+      Number(coords.longitude),
+      Number(companySettings.latitude),
+      Number(companySettings.longitude)
+    );
+    if (distance > 50) {
+      const err = new Error(`Check-out failed: You must be within 50 meters of the office. (Current distance: ${Math.round(distance)}m)`);
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
   const checkOut = formatTime12(new Date());
   const hoursWorked = calculateHours(record.checkIn, checkOut);
 
   record.checkOut = checkOut;
   record.hoursWorked = hoursWorked;
+  record.checkOutLocation = { lat: coords.latitude, lng: coords.longitude };
 
   if (["Present", "Late", "Half Day"].includes(record.status)) {
     record.status = hoursWorked > 0 && hoursWorked < HALF_DAY_HOURS ? "Half Day" : record.status;
