@@ -57,6 +57,20 @@ const trackingSchema = new mongoose.Schema(
             default: "",
         },
 
+        leadType: {
+            type: String,
+            enum: ["Client", "Internship", ""],
+            default: "",
+        },
+        projectRequirement: {
+            type: String,
+            default: "",
+        },
+        internshipDomain: {
+            type: String,
+            default: "",
+        },
+
         // ─── Date of this ping (for filtering by day) ─────────────
         date: {
             type: Date,

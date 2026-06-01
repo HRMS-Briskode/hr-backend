@@ -5,7 +5,7 @@ const User = require("../../models/User");
 const Leave = require("../../models/Leave");
 const CompanySetting = require("../../models/CompanySetting");
 const { calculateHours, buildDateRangeForDay, calculateDistance } = require("../../utils/attendanceHelpers");
-const { formatTime12, resolveCheckInStatus, HALF_DAY_HOURS, canCheckIn } = require("../../utils/attendanceTime");
+const { formatTime12, resolveCheckInStatus, HALF_DAY_HOURS } = require("../../utils/attendanceTime");
 
 const getUserEmployee = async (userId) => {
   const user = await User.findById(userId).populate("employee");
@@ -88,11 +88,6 @@ const employeeCheckIn = async (userId, coords) => {
   }
 
   const checkIn = formatTime12(new Date());
-  if (!canCheckIn(checkIn)) {
-    const err = new Error("Check-in is not allowed before 10:00 AM");
-    err.statusCode = 400;
-    throw err;
-  }
   const status = resolveCheckInStatus(checkIn);
 
   if (record) {

@@ -37,6 +37,32 @@ const getAgentHistory = async (req, res) => {
     try {
         const { agentId } = req.params;
         const { date } = req.query;
+
+        // Authorize: user must be admin, HR, or the agent themselves
+        const isSelf = req.user.employee && req.user.employee.toString() === agentId.toString();
+        const isAdminOrHR = req.user.role === "admin" || req.user.role === "hr";
+        let isAuthorized = isSelf || isAdminOrHR;
+
+        // Check if employee is in HR department
+        if (!isAuthorized && req.user.role === "employee" && req.user.employee) {
+            const Employee = require("../../models/Employee");
+            const emp = await Employee.findById(req.user.employee);
+            if (emp) {
+                const dept = (emp.department || "").toLowerCase();
+                const desg = (emp.designation || "").toLowerCase();
+                if (dept === "hr" || desg === "hr") {
+                    isAuthorized = true;
+                }
+            }
+        }
+
+        if (!isAuthorized) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. You can only view your own history.",
+            });
+        }
+
         const { agent, summary, history } = await trackingService.getAgentHistory(agentId, date);
         res.status(200).json({
             success: true,
@@ -83,6 +109,49 @@ const toggleFieldAgent = async (req, res) => {
     }
 };
 
+const getAgentVisits = async (req, res) => {
+    try {
+        const { agentId } = req.params;
+
+        // Authorize: user must be admin, HR, or the agent themselves
+        const isSelf = req.user.employee && req.user.employee.toString() === agentId.toString();
+        const isAdminOrHR = req.user.role === "admin" || req.user.role === "hr";
+        let isAuthorized = isSelf || isAdminOrHR;
+
+        // Check if employee is in HR department
+        if (!isAuthorized && req.user.role === "employee" && req.user.employee) {
+            const Employee = require("../../models/Employee");
+            const emp = await Employee.findById(req.user.employee);
+            if (emp) {
+                const dept = (emp.department || "").toLowerCase();
+                const desg = (emp.designation || "").toLowerCase();
+                if (dept === "hr" || desg === "hr") {
+                    isAuthorized = true;
+                }
+            }
+        }
+
+        if (!isAuthorized) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. You can only view your own visits history.",
+            });
+        }
+
+        const { agent, visits } = await trackingService.getAgentVisits(agentId);
+        res.status(200).json({
+            success: true,
+            agent,
+            data: visits,
+        });
+    } catch (error) {
+        res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Error fetching agent visits history",
+        });
+    }
+};
+
 const deleteTracking = async (req, res) => {
     try {
         await trackingService.deleteTracking(req.params.id);
@@ -103,6 +172,7 @@ module.exports = {
     logLocation,
     getLiveAgents,
     getAgentHistory,
+    getAgentVisits,
     getTrackingStats,
     toggleFieldAgent,
     deleteTracking,

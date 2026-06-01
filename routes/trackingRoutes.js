@@ -6,6 +6,7 @@ const {
     logLocation,
     getLiveAgents,
     getAgentHistory,
+    getAgentVisits,
     getTrackingStats,
     toggleFieldAgent,
     deleteTracking,
@@ -25,7 +26,10 @@ router.get("/live", protect, authorizeRoles("admin"), getLiveAgents);
 router.get("/stats", protect, authorizeRoles("admin"), getTrackingStats);
 
 // GET /api/tracking/history/:agentId?date=2026-03-11
-router.get("/history/:agentId", protect, authorizeRoles("admin"), getAgentHistory);
+router.get("/history/:agentId", protect, getAgentHistory);
+
+// GET /api/tracking/visits/:agentId  → get all client/student visits history
+router.get("/visits/:agentId", protect, getAgentVisits);
 
 // PUT /api/tracking/agents/:employeeId/toggle  → mark/unmark as field agent
 router.put("/agents/:employeeId/toggle", protect, authorizeRoles("admin"), toggleFieldAgent);
