@@ -2,6 +2,7 @@ const express = require("express");
 const dotenv = require("dotenv");
 const cors = require("cors");
 const connectDB = require("./config/db");
+const loggingMiddleware = require('./middleware/loggingMiddleware');
 
 const swaggerUi = require("swagger-ui-express");
 const swaggerSpec = require("./config/swagger");
@@ -15,6 +16,7 @@ const app = express();
 app.use(cors({
   origin: [ "http://localhost:5173", "http://localhost:5174", "http://localhost:3000"],
 }));
+app.use(loggingMiddleware);
 
 const path = require("path");
 
