@@ -41,9 +41,10 @@ const getById = async (id) => {
 const create = async (data) => {
   if (data.items) {
     const subtotal = data.items.reduce((sum, item) => sum + item.quantity * item.price, 0);
-    const tax = data.tax ?? 0;
+    const tax = data.tax || Math.round(subtotal * 0.18);
     const discount = data.discount ?? 0;
     data.subtotal = subtotal;
+    data.tax = tax;
     data.amount = subtotal + tax - discount;
   }
 
@@ -58,14 +59,15 @@ const createFromQuotation = async (quotationId, dueDate) => {
     throw Object.assign(new Error("Only approved quotations can be converted to invoices"), { statusCode: 400 });
   }
 
+  const tax = quotation.tax || Math.round(quotation.subtotal * 0.18);
   const invoiceData = {
     quotationId: quotation._id,
     clientId: quotation.clientId,
     items: quotation.items,
     subtotal: quotation.subtotal,
-    tax: quotation.tax,
+    tax: tax,
     discount: quotation.discount,
-    amount: quotation.total,
+    amount: quotation.subtotal + tax - quotation.discount,
     dueDate: dueDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     paymentStatus: "Unpaid",
   };
@@ -77,9 +79,10 @@ const createFromQuotation = async (quotationId, dueDate) => {
 const update = async (id, data) => {
   if (data.items) {
     const subtotal = data.items.reduce((sum, item) => sum + item.quantity * item.price, 0);
-    const tax = data.tax ?? 0;
+    const tax = data.tax || Math.round(subtotal * 0.18);
     const discount = data.discount ?? 0;
     data.subtotal = subtotal;
+    data.tax = tax;
     data.amount = subtotal + tax - discount;
   }
 

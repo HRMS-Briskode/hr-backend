@@ -145,27 +145,34 @@ const markBulkAttendance = async ({ date, records }) => {
 const updateAttendance = async (id, body) => {
   const { status, checkIn, checkOut, leaveType, remarks } = body;
 
-  const normCheckIn = normalizeTime12(checkIn);
-  const normCheckOut = normalizeTime12(checkOut);
-
-  const record = await Attendance.findByIdAndUpdate(
-    id,
-    {
-      status,
-      checkIn:     normCheckIn,
-      checkOut:    normCheckOut,
-      hoursWorked: normCheckIn && normCheckOut ? calculateHours(normCheckIn, normCheckOut) : 0,
-      leaveType,
-      remarks,
-    },
-    { new: true, runValidators: true }
-  ).populate("employee", "firstName lastName employeeId department");
-
-  if (!record) {
+  const recordToUpdate = await Attendance.findById(id);
+  if (!recordToUpdate) {
     const err = new Error("Attendance record not found");
     err.statusCode = 404;
     throw err;
   }
+
+  // Ensure we have consistent time formats for calculation
+  const timeIn = checkIn || recordToUpdate.checkIn;
+  const timeOut = checkOut || recordToUpdate.checkOut;
+
+  const normCheckIn = normalizeTime12(timeIn);
+  const normCheckOut = normalizeTime12(timeOut);
+
+  const updatedData = {
+    status: status || recordToUpdate.status,
+    checkIn: normCheckIn,
+    checkOut: normCheckOut,
+    hoursWorked: normCheckIn && normCheckOut ? calculateHours(normCheckIn, normCheckOut) : recordToUpdate.hoursWorked,
+    leaveType: leaveType || recordToUpdate.leaveType,
+    remarks: remarks || recordToUpdate.remarks,
+  };
+
+  const record = await Attendance.findByIdAndUpdate(
+    id,
+    updatedData,
+    { new: true, runValidators: true }
+  ).populate("employee", "firstName lastName employeeId department");
 
   return record;
 };

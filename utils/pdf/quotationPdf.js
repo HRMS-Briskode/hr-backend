@@ -30,10 +30,10 @@ const generateQuotationPDF = (quotation, companyInfo) => {
   doc.rect(174, 42, 20, 6, "F");
 
   doc.setFont("times", "bold");
-  doc.setFontSize(9.5);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0); // Pure black
-  doc.text(quotationDate, 163, 36.2);
-  doc.text(quotation.quotationNumber || "", 174, 45.2);
+  doc.text(quotationDate, 173, 35.2);
+  doc.text(quotation.quotationNumber || "", 174, 44.2);
 
   // 2. Render Text Content (Times Font)
   let y = 65;
@@ -58,7 +58,7 @@ const generateQuotationPDF = (quotation, companyInfo) => {
   y += 6;
 
   doc.setFont("times", "normal");
-  
+
   // Compute Totals
   const subtotal = quotation.subtotal || items.reduce((s, i) => s + (i.quantity || 0) * (i.price || 0), 0);
   const tax = quotation.tax || 0;
@@ -132,19 +132,19 @@ const generateQuotationPDF = (quotation, companyInfo) => {
   y += 5.5;
   doc.text("Looking forward to your approval.", 18, y);
 
-  // 7. Signature (Bottom Right)
-  const sigY = 225;
+  // 7. Signature (Bottom Left, above Thanks & Regards)
+  const sigY = 249;
   if (signatureData) {
-    doc.addImage(signatureData, "PNG", 167, sigY - 11, 25, 10);
+    doc.addImage(signatureData, "PNG", 18, sigY - 9, 20, 8);
   }
   doc.setDrawColor(203, 213, 225); // slate-300
   doc.setLineWidth(0.3);
-  doc.line(150, sigY, 192, sigY);
+  doc.line(18, sigY, 50, sigY);
 
   doc.setFont("times", "normal");
-  doc.setFontSize(8);
+  doc.setFontSize(7);
   doc.setTextColor(100, 116, 139);
-  doc.text("Authorized Signature", 192, sigY + 4, { align: "right" });
+  doc.text("Authorized Signature", 18, sigY + 4, { align: "left" });
 
   return Buffer.from(doc.output("arraybuffer"));
 };

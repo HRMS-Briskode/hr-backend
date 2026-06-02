@@ -1,10 +1,10 @@
 const mongoose = require("mongoose");
 
 const quotationItemSchema = new mongoose.Schema({
-  service: { type: String, required: true },
+  service: { type: String },
   description: { type: String, default: "" },
-  quantity: { type: Number, required: true, min: 1 },
-  price: { type: Number, required: true, min: 0 },
+  quantity: { type: Number, min: 0 },
+  price: { type: Number, min: 0 },
 });
 
 const quotationSchema = new mongoose.Schema(

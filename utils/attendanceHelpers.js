@@ -2,31 +2,53 @@
 // server/utils/attendanceHelpers.js
 
 const calculateHours = (checkIn, checkOut) => {
-  try {
-    const toMinutes = (timeStr) => {
-      if (!timeStr) return 0;
-      const clean = String(timeStr).trim();
-      const match12 = clean.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-      if (match12) {
-        let hours = Number(match12[1]);
-        const minutes = Number(match12[2]);
-        const upperPeriod = match12[3].toUpperCase();
-        if (upperPeriod === "PM" && hours !== 12) hours += 12;
-        if (upperPeriod === "AM" && hours === 12) hours = 0;
-        return hours * 60 + minutes;
-      }
-      const match24 = clean.match(/^(\d{1,2}):(\d{2})$/);
-      if (match24) {
-        const hours = Number(match24[1]);
-        const minutes = Number(match24[2]);
-        return hours * 60 + minutes;
-      }
-      return 0;
-    };
+  if (!checkIn || !checkOut) return 0;
 
-    const diff = toMinutes(checkOut) - toMinutes(checkIn);
-    return diff > 0 ? parseFloat((diff / 60).toFixed(2)) : 0;
-  } catch {
+  const parseTime = (time) => {
+    // If it's a full ISO string, parse it directly
+    if (typeof time === 'string' && time.includes('T')) {
+      return new Date(time);
+    }
+    
+    // Otherwise, assume it's a time string like "6:42 AM"
+    // and anchor it to today's date for consistent calculation.
+    const today = new Date();
+    const [timePart, period] = String(time).split(' ');
+    const [hours, minutes] = timePart.split(':');
+
+    let h = parseInt(hours, 10);
+    const m = parseInt(minutes, 10);
+
+    if (period && period.toUpperCase() === 'PM' && h < 12) {
+      h += 12;
+    }
+    if (period && period.toUpperCase() === 'AM' && h === 12) {
+      h = 0; // Midnight case
+    }
+    
+    today.setHours(h, m, 0, 0);
+    return today;
+  };
+
+  try {
+    const dateIn = parseTime(checkIn);
+    const dateOut = parseTime(checkOut);
+
+    if (isNaN(dateIn.getTime()) || isNaN(dateOut.getTime())) {
+      return 0;
+    }
+
+    // Handle night shifts where checkout is on the next day
+    if (dateOut < dateIn) {
+      dateOut.setDate(dateOut.getDate() + 1);
+    }
+
+    const diffMs = dateOut.getTime() - dateIn.getTime();
+    if (diffMs < 0) return 0;
+
+    const diffHours = diffMs / (1000 * 60 * 60);
+    return parseFloat(diffHours.toFixed(2));
+  } catch (error) {
     return 0;
   }
 };

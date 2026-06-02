@@ -9,7 +9,7 @@ const generateInvoicePDF = (invoice, companyInfo) => {
   const logoData = (companyInfo && companyInfo.logo) ? companyInfo.logo : logoBase64;
   const signatureData = (companyInfo && companyInfo.signature) ? companyInfo.signature : signatureBase64;
   const subtotal = invoice.subtotal !== undefined ? invoice.subtotal : items.reduce((s, i) => s + (i.quantity || 0) * (i.price || 0), 0);
-  const tax = invoice.tax !== undefined ? invoice.tax : Math.round(subtotal * 0.18);
+  const tax = invoice.tax || Math.round(subtotal * 0.18);
   const discount = invoice.discount || 0;
   const grandTotal = subtotal + tax - discount;
 
