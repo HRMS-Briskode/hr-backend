@@ -5,7 +5,19 @@ const CompanySetting = require("../models/CompanySetting");
 const seedCompanyDetails = async () => {
   try {
     const count = await CompanySetting.countDocuments();
-    if (count > 0) return;
+    if (count > 0) {
+      await CompanySetting.updateMany(
+        {},
+        {
+          $set: {
+            contact: "9348354248, 8117856483",
+            email: "briskodetechnology@gmail.com",
+            hrEmail: "hr@briskodetechnology.com",
+          }
+        }
+      );
+      return;
+    }
 
     console.log("Seeding default company settings...");
     let logoBase64 = "";
@@ -35,8 +47,9 @@ const seedCompanyDetails = async () => {
       gstin: "21AAMCB1486G1ZT",
       state: "Odisha",
       stateCode: "21",
-      contact: "9348354248, 7978207390",
-      email: "info@briskode.com",
+      contact: "9348354248, 8117856483",
+      email: "briskodetechnology@gmail.com",
+      hrEmail: "hr@briskodetechnology.com",
       bank: {
         holder: "Briskode Technology Pvt. Ltd.",
         bank: "HDFC Bank",

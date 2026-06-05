@@ -18,6 +18,19 @@ const quotationSchema = new mongoose.Schema(
     total: { type: Number, default: 0 },
     status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
     notes: { type: String, default: "" },
+    termsAndConditions: {
+      type: [String],
+      default: [
+        "50% advance payment is required to initiate the work.",
+        "Balance payment to be cleared after completion of the work.",
+        "GST will be charged extra as applicable.",
+      ],
+    },
+    closingNote: {
+      type: String,
+      default:
+        "Kindly share the payment confirmation once completed so we can proceed with the project initiation.\nPlease feel free to contact us for any clarification or confirmation.\nLooking forward to your approval.",
+    },
     validTill: { type: Date, required: true },
     pdfUrl: { type: String, default: "" },
     is_deleted: { type: Boolean, default: false },

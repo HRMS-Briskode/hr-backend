@@ -29,15 +29,15 @@ const generateQuotationPDF = (quotation, companyInfo) => {
   doc.setFillColor(255, 255, 255);
   doc.rect(174, 42, 20, 6, "F");
 
-  doc.setFont("times", "bold");
+  doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(0, 0, 0); // Pure black
   doc.text(quotationDate, 173, 35.2);
   doc.text(quotation.quotationNumber || "", 174, 44.2);
 
-  // 2. Render Text Content (Times Font)
+  // 2. Render Text Content (Helvetica Font)
   let y = 65;
-  doc.setFont("times", "normal");
+  doc.setFont("helvetica", "normal");
   doc.setFontSize(10.5);
   doc.text("Dear Sir/Madam,", 18, y);
   y += 6;
@@ -50,14 +50,14 @@ const generateQuotationPDF = (quotation, companyInfo) => {
   y += 8;
 
   // 3. Render Plain Text Columns (Items)
-  doc.setFont("times", "bold");
+  doc.setFont("helvetica", "bold");
   doc.text("Sl. No", 18, y);
   doc.text("Description", 32, y);
   doc.text("Qty", 135, y);
   doc.text("Price", 168, y);
   y += 6;
 
-  doc.setFont("times", "normal");
+  doc.setFont("helvetica", "normal");
 
   // Compute Totals
   const subtotal = quotation.subtotal || items.reduce((s, i) => s + (i.quantity || 0) * (i.price || 0), 0);
@@ -90,30 +90,49 @@ const generateQuotationPDF = (quotation, companyInfo) => {
   y += 4;
 
   // 4. Totals, GST Note, and Terms
-  doc.setFont("times", "bold");
+  doc.setFont("helvetica", "bold");
   doc.text(`Total Amount: Rs. ${grandTotal.toLocaleString("en-IN")}/-`, 18, y);
   y += 6;
 
-  doc.setFont("times", "normal");
+  doc.setFont("helvetica", "normal");
   doc.text("Note: GST will be charged extra as applicable.", 18, y);
   y += 10;
 
-  doc.setFont("times", "bold");
+  if (quotation.notes) {
+    doc.setFont("helvetica", "bold");
+    doc.text("Notes:", 18, y);
+    y += 5.5;
+    doc.setFont("helvetica", "normal");
+    const wrappedNotes = doc.splitTextToSize(quotation.notes, 175);
+    wrappedNotes.forEach((line) => {
+      doc.text(line, 18, y);
+      y += 5.5;
+    });
+    y += 4.5;
+  }
+
+  doc.setFont("helvetica", "bold");
   doc.text("Terms & Conditions:", 18, y);
   y += 6;
 
-  doc.setFont("times", "normal");
-  doc.text("•  50% advance payment is required to initiate the work.", 22, y);
-  y += 5.5;
-  doc.text("•  Balance payment to be cleared after completion of the work.", 22, y);
-  y += 10;
+  doc.setFont("helvetica", "normal");
+  const terms = quotation.termsAndConditions || [
+    "50% advance payment is required to initiate the work.",
+    "Balance payment to be cleared after completion of the work.",
+    "GST will be charged extra as applicable.",
+  ];
+  terms.forEach((term) => {
+    doc.text(`•  ${term}`, 22, y);
+    y += 5.5;
+  });
+  y += 4;
 
   // 5. Bank details (dynamically from settings or fallback)
-  doc.setFont("times", "bold");
+  doc.setFont("helvetica", "bold");
   doc.text("Bank Account Details for Payment:", 18, y);
   y += 6;
 
-  doc.setFont("times", "normal");
+  doc.setFont("helvetica", "normal");
   const holder = (companyInfo && companyInfo.bank && companyInfo.bank.holder) || "BRISKODE TECHNOLOGY PVT LTD";
   const account = (companyInfo && companyInfo.bank && companyInfo.bank.account) || "50200087663786";
   const ifsc = (companyInfo && companyInfo.bank && companyInfo.bank.ifsc) || "HDFC0004013";
@@ -126,11 +145,12 @@ const generateQuotationPDF = (quotation, companyInfo) => {
   y += 10;
 
   // 6. Footer closing lines
-  doc.text("Kindly share the payment confirmation once completed so we can proceed with the project initiation.", 18, y);
-  y += 5.5;
-  doc.text("Please feel free to contact us for any clarification or confirmation.", 18, y);
-  y += 5.5;
-  doc.text("Looking forward to your approval.", 18, y);
+  const closingNote = quotation.closingNote ||
+    "Kindly share the payment confirmation once completed so we can proceed with the project initiation.\nPlease feel free to contact us for any clarification or confirmation.\nLooking forward to your approval.";
+  closingNote.split("\n").forEach((line) => {
+    doc.text(line, 18, y);
+    y += 5.5;
+  });
 
   // 7. Signature (Bottom Left, above Thanks & Regards)
   const sigY = 249;
@@ -141,7 +161,7 @@ const generateQuotationPDF = (quotation, companyInfo) => {
   doc.setLineWidth(0.3);
   doc.line(18, sigY, 50, sigY);
 
-  doc.setFont("times", "normal");
+  doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
   doc.setTextColor(100, 116, 139);
   doc.text("Authorized Signature", 18, sigY + 4, { align: "left" });
