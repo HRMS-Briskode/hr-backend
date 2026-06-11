@@ -31,8 +31,8 @@ const seed = async () => {
         console.log("✅ Connected to MongoDB");
 
         // Clear existing users (optional — comment out to keep existing users)
-        await User.deleteMany({});
-        console.log("🗑️  Cleared existing users");
+        // await User.deleteMany({});
+        // console.log("🗑️  Cleared existing users");
 
         // Create demo users
         // Passwords are hashed automatically by the User model's pre-save hook
