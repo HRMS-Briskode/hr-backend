@@ -74,14 +74,15 @@ const employeeCheckIn = async (userId, coords) => {
 
   const companySettings = await CompanySetting.findOne();
   if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
+    const allowedRadius = Number(companySettings.radius) || 50;
     const distance = calculateDistance(
       Number(coords.latitude),
       Number(coords.longitude),
       Number(companySettings.latitude),
       Number(companySettings.longitude)
     );
-    if (distance > 50) {
-      const err = new Error(`Check-in failed: You must be within 50 meters of the office. (Current distance: ${Math.round(distance)}m)`);
+    if (distance > allowedRadius) {
+      const err = new Error(`Check-in failed: You must be within ${allowedRadius} meters of the office. (Current distance: ${Math.round(distance)}m)`);
       err.statusCode = 400;
       throw err;
     }

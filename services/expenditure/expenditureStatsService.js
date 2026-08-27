@@ -44,13 +44,34 @@ const getStats = async (month, year) => {
         getIncomeTotals(dateFilter),
         Advance.find({ status: "Active" }),
         Payroll.aggregate([
-            { $match: { month, year } },
+            { $match: { month, year, "payment.status": "Paid" } },
+            {
+                $project: {
+                    netSalary: {
+                        $subtract: [
+                            {
+                                $add: [
+                                    { $ifNull: ["$earnings.basic", 0] },
+                                    { $ifNull: ["$earnings.hra", 0] },
+                                    { $ifNull: ["$earnings.bonus", 0] },
+                                ],
+                            },
+                            {
+                                $add: [
+                                    { $ifNull: ["$deductions.pf", 0] },
+                                    { $ifNull: ["$deductions.ptax", 0] },
+                                    { $ifNull: ["$deductions.esi", 0] },
+                                    { $ifNull: ["$deductions.leaveDeduction", 0] },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
             {
                 $group: {
                     _id: null,
-                    totalBasic: { $sum: "$earnings.basic" },
-                    totalHra: { $sum: "$earnings.hra" },
-                    totalBonus: { $sum: "$earnings.bonus" },
+                    totalSalaryPaid: { $sum: "$netSalary" },
                 },
             },
         ]),
@@ -60,15 +81,14 @@ const getStats = async (month, year) => {
     const totalExpenses = expensesAgg.reduce((s, e) => s + e.total, 0);
     const totalIncome = incomeAgg.reduce((s, i) => s + i.total, 0);
     const totalAdvances = activeAdvances.reduce((s, a) => s + Math.max(0, a.amount - a.paid), 0);
-    const p = payrolls[0] || {};
-    const totalSalaryPaid = (p.totalBasic || 0) + (p.totalHra || 0) + (p.totalBonus || 0);
+    const totalSalaryPaid = payrolls[0]?.totalSalaryPaid || 0;
 
     return {
         totalExpenses,
         totalIncome,
         totalAdvances,
         totalSalaryPaid,
-        profit: totalIncome - totalExpenses,
+        profit: totalIncome - totalExpenses - totalSalaryPaid,
         expenseByCategory: expensesAgg,
         incomeBySource: incomeAgg,
         barChartData,
@@ -84,8 +104,36 @@ const getReport = async (month, year) => {
         Income.find({ date: dateFilter }).sort({ date: -1 }),
         Advance.find().populate("employee", "firstName lastName employeeId").sort({ date: -1 }),
         Payroll.aggregate([
-            { $match: { month, year } },
-            { $group: { _id: null, total: { $sum: { $add: ["$earnings.basic", "$earnings.hra", "$earnings.bonus"] } } } },
+            { $match: { month, year, "payment.status": "Paid" } },
+            {
+                $project: {
+                    netSalary: {
+                        $subtract: [
+                            {
+                                $add: [
+                                    { $ifNull: ["$earnings.basic", 0] },
+                                    { $ifNull: ["$earnings.hra", 0] },
+                                    { $ifNull: ["$earnings.bonus", 0] },
+                                ],
+                            },
+                            {
+                                $add: [
+                                    { $ifNull: ["$deductions.pf", 0] },
+                                    { $ifNull: ["$deductions.ptax", 0] },
+                                    { $ifNull: ["$deductions.esi", 0] },
+                                    { $ifNull: ["$deductions.leaveDeduction", 0] },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+            {
+                $group: {
+                    _id: null,
+                    total: { $sum: "$netSalary" },
+                },
+            },
         ]),
     ]);
 

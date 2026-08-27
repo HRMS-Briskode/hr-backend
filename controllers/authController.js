@@ -8,8 +8,11 @@ const {
     changeCurrentUserPassword,
     getUsers,
     toggleStatus,
+    forgotPassword,
+    resetPassword,
 } = require("../services/auth/authService");
 const { sendTokenResponse } = require("../utils/authToken");
+const { sendPasswordResetEmail } = require("../services/emailService");
 
 const resolveStatusCode = (error, fallback = 500) => error?.statusCode || fallback;
 
@@ -123,6 +126,46 @@ const toggleUserStatus = async (req, res) => {
     }
 };
 
+const handleForgotPassword = async (req, res) => {
+    try {
+        const result = await forgotPassword(req.body.email);
+
+        if (result) {
+            const clientUrl = process.env.CLIENT_URL || "http://localhost:5174";
+            const resetUrl = `${clientUrl}/reset-password/${result.rawToken}`;
+            await sendPasswordResetEmail({ to: result.email, name: result.name, resetUrl });
+        }
+
+        // Always return 200 to prevent email enumeration
+        return res.status(200).json({
+            success: true,
+            message: "If an account with that email exists, a password reset link has been sent.",
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Failed to process password reset request. Please try again.",
+            error: error.message,
+        });
+    }
+};
+
+const handleResetPassword = async (req, res) => {
+    try {
+        await resetPassword(req.params.token, req.body.newPassword);
+        return res.status(200).json({
+            success: true,
+            message: "Password reset successful! You can now log in with your new password.",
+        });
+    } catch (error) {
+        return res.status(resolveStatusCode(error, 400)).json({
+            success: false,
+            message: error.message || "Password reset failed",
+            error: error.message,
+        });
+    }
+};
+
 module.exports = {
     register,
     login,
@@ -131,4 +174,6 @@ module.exports = {
     changePassword,
     getAllUsers,
     toggleUserStatus,
+    handleForgotPassword,
+    handleResetPassword,
 };

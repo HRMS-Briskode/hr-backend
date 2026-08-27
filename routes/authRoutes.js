@@ -10,6 +10,8 @@ const {
     changePassword,
     getAllUsers,
     toggleUserStatus,
+    handleForgotPassword,
+    handleResetPassword,
 } = require("../controllers/authController");
 
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
@@ -23,6 +25,12 @@ const {
 
 // POST /api/auth/register  → register new user
 router.post("/register", validateRegisterInput, register);
+
+// POST /api/auth/forgot-password  → send reset email
+router.post("/forgot-password", handleForgotPassword);
+
+// POST /api/auth/reset-password/:token  → set new password
+router.post("/reset-password/:token", handleResetPassword);
 
 
 

@@ -1,6 +1,7 @@
 
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 
 const userSchema = new mongoose.Schema(
     {
@@ -59,6 +60,22 @@ userSchema.pre("save", async function () {
 
 userSchema.methods.comparePassword = async function (enteredPassword) {
     return await bcrypt.compare(enteredPassword, this.password);
+};
+
+// Generate and store hashed reset token; return raw token for email link
+userSchema.methods.getResetPasswordToken = function () {
+    const rawToken = crypto.randomBytes(32).toString("hex");
+
+    // Store SHA-256 hash in DB — never store raw token
+    this.resetPasswordToken = crypto
+        .createHash("sha256")
+        .update(rawToken)
+        .digest("hex");
+
+    // Token valid for 15 minutes
+    this.resetPasswordExpiry = new Date(Date.now() + 15 * 60 * 1000);
+
+    return rawToken;
 };
 
 const User = mongoose.model("User", userSchema);

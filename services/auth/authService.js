@@ -1,4 +1,5 @@
 // @ts-nocheck
+const crypto = require("crypto");
 const User = require("../../models/User");
 
 const withStatus = (message, statusCode) => {
@@ -90,6 +91,41 @@ const toggleStatus = async (id) => {
   return user;
 };
 
+const forgotPassword = async (email) => {
+  // Find user — but always respond generically to prevent email enumeration
+  const user = await User.findOne({ email: email.toLowerCase() });
+  if (!user) {
+    // Return null — controller will still send a 200 OK with a generic message
+    return null;
+  }
+
+  const rawToken = user.getResetPasswordToken();
+  await user.save({ validateBeforeSave: false });
+
+  return { rawToken, email: user.email, name: user.name };
+};
+
+const resetPassword = async (token, newPassword) => {
+  // Hash the raw URL token to match what's stored in DB
+  const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
+
+  const user = await User.findOne({
+    resetPasswordToken: hashedToken,
+    resetPasswordExpiry: { $gt: Date.now() },
+  });
+
+  if (!user) {
+    throw withStatus("Reset link is invalid or has expired. Please request a new one.", 400);
+  }
+
+  user.password = newPassword;
+  user.resetPasswordToken = undefined;
+  user.resetPasswordExpiry = undefined;
+  await user.save();
+
+  return true;
+};
+
 module.exports = {
   registerUser,
   loginUser,
@@ -98,4 +134,6 @@ module.exports = {
   changeCurrentUserPassword,
   getUsers,
   toggleStatus,
+  forgotPassword,
+  resetPassword,
 };

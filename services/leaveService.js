@@ -1,6 +1,7 @@
 // @ts-nocheck
 
 const Leave = require("../models/Leave");
+const Attendance = require("../models/Attendance");
 const User = require("../models/User");
 const notificationService = require("./notificationService");
 const {
@@ -9,6 +10,37 @@ const {
   buildOverlapQuery,
   ALLOWED_UPDATE_STATUSES,
 } = require("../utils/leaveHelpers");
+
+// Sync attendance records for all days in a leave range
+const syncLeaveAttendance = async (leave, status) => {
+  const employeeId = leave.employee._id || leave.employee;
+  const start = new Date(leave.startDate);
+  const end = new Date(leave.endDate);
+
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const dayStart = new Date(d);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(d);
+    dayEnd.setHours(23, 59, 59, 999);
+
+    if (status === "Approved") {
+      await Attendance.findOneAndUpdate(
+        { employee: employeeId, date: { $gte: dayStart, $lte: dayEnd } },
+        {
+          $set: { status: "On Leave", leaveType: leave.leaveType, checkIn: null, checkOut: null },
+          $setOnInsert: { employee: employeeId, date: dayStart },
+        },
+        { upsert: true, new: true }
+      );
+    } else if (status === "Rejected" || status === "Cancelled") {
+      await Attendance.deleteOne({
+        employee: employeeId,
+        date: { $gte: dayStart, $lte: dayEnd },
+        status: "On Leave",
+      });
+    }
+  }
+};
 
 const withStatus = (message, statusCode) => {
   const error = new Error(message);
@@ -124,6 +156,11 @@ const updateLeave = async (leaveId, { status, managerNotes }, approvedBy) => {
 
   if (!leave) {
     throw withStatus("Leave request not found", 404);
+  }
+
+  // Sync attendance records when leave is approved or rejected
+  if (["Approved", "Rejected", "Cancelled"].includes(status)) {
+    await syncLeaveAttendance(leave, status);
   }
 
   if (["Approved", "Rejected"].includes(status)) {
