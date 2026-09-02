@@ -40,6 +40,12 @@ const userSchema = new mongoose.Schema(
             default: true,
         },
 
+        organizationId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Organization",
+            default: null,
+        },
+
         resetPasswordToken: String,
         resetPasswordExpiry: Date,
         lastLogin: {
