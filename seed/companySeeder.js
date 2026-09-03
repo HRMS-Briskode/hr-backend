@@ -59,8 +59,8 @@ const seedCompanyDetails = async () => {
       },
       logo: logoBase64,
       signature: signatureBase64,
-      latitude: 20.296059,
-      longitude: 85.824539,
+      latitude: 20.324367783337756,
+      longitude: 85.81697911680222,
     });
     console.log("Seeding default company settings completed! ✅");
   } catch (error) {
