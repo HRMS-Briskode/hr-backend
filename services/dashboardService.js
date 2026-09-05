@@ -73,10 +73,10 @@ const getDashboardStats = async () => {
   ]);
 
   const recentLeaveRequests = await Leave.find()
-    .populate("employee", "firstName lastName email")
+    .populate("employee", "firstName lastName email department designation")
     .sort({ createdAt: -1 })
     .limit(5)
-    .select("employee leaveType startDate endDate numberOfDays status createdAt");
+    .select("employee leaveType startDate endDate numberOfDays status createdAt reason managerNotes");
 
   // ─── Birthday Today ──────────────────────────────────────────
   const todayMonth = new Date().getMonth() + 1;

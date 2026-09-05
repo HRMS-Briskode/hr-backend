@@ -26,8 +26,8 @@ const employeeCheckIn = async (userId, coords) => {
   const employee = await getUserEmployee(userId);
   const todayDateObj = new Date();
   
-  if (todayDateObj.getDay() === 0 || todayDateObj.getDay() === 6) {
-    const err = new Error("Check-in is disabled on weekends (Mon-Fri only)");
+  if (todayDateObj.getDay() === 0) {
+    const err = new Error("Check-in is disabled on Sundays (Mon-Sat only)");
     err.statusCode = 400;
     throw err;
   }

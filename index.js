@@ -58,6 +58,9 @@ app.use("/api/quotations", require("./routes/quotationRoutes"));
 app.use("/api/invoices", require("./routes/invoiceRoutes"));
 app.use("/api/settings/company", require("./routes/companyRoutes"));
 
+// SuperAdmin Routes
+app.use("/api/superadmin", require("./routes/superadminRoutes"));
+
 // ─── Start Server ──────────────────────────────────────────────
 const PORT = process.env.PORT || 7000;
 app.listen(PORT, () => {
@@ -65,5 +68,8 @@ app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📄 Swagger docs at http://localhost:${PORT}/api-docs`);
 
-  connectDB();
+  connectDB().then(async () => {
+    const seedSuperAdmin = require("./seed/superadminSeed");
+    await seedSuperAdmin();
+  });
 });
