@@ -72,6 +72,14 @@ const attendanceSchema = new mongoose.Schema(
                 default: null,
             },
         },
+
+        // ─── Work Mode ────────────────────────────────────────────
+        // "Office" = normal on-site day, "WFH" = approved remote day
+        workMode: {
+            type: String,
+            enum: ["Office", "WFH"],
+            default: "Office",
+        },
     },
     {
         timestamps: true, // auto adds createdAt and updatedAt

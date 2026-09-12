@@ -4,6 +4,7 @@ const Attendance = require("../../models/Attendance");
 const User = require("../../models/User");
 const Leave = require("../../models/Leave");
 const CompanySetting = require("../../models/CompanySetting");
+const wfhService = require("../wfhService");
 const { calculateHours, buildDateRangeForDay, calculateDistance } = require("../../utils/attendanceHelpers");
 const { formatTime12, resolveCheckInStatus, HALF_DAY_HOURS } = require("../../utils/attendanceTime");
 
@@ -25,7 +26,7 @@ const getUserEmployee = async (userId) => {
 const employeeCheckIn = async (userId, coords) => {
   const employee = await getUserEmployee(userId);
   const todayDateObj = new Date();
-  
+
   if (todayDateObj.getDay() === 0) {
     const err = new Error("Check-in is disabled on Sundays (Mon-Sat only)");
     err.statusCode = 400;
@@ -65,36 +66,48 @@ const employeeCheckIn = async (userId, coords) => {
     throw err;
   }
 
-  // ── Geofencing radius validation ──
-  if (!coords || coords.latitude === undefined || coords.longitude === undefined) {
-    const err = new Error("Location coordinates are required to check-in");
-    err.statusCode = 400;
-    throw err;
-  }
+  // ── Check if today is an approved WFH day ──────────────────
+  const wfhRecord = await wfhService.getTodayWFH(employee._id);
+  const isWFHDay = !!wfhRecord;
 
-  const companySettings = await CompanySetting.findOne();
-  if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
-    const allowedRadius = Number(companySettings.radius) || 50;
-    const distance = calculateDistance(
-      Number(coords.latitude),
-      Number(coords.longitude),
-      Number(companySettings.latitude),
-      Number(companySettings.longitude)
-    );
-    if (distance > allowedRadius) {
-      const err = new Error(`Check-in failed: You must be within ${allowedRadius} meters of the office. (Current distance: ${Math.round(distance)}m)`);
+  if (!isWFHDay) {
+    // ── Geofencing radius validation (office check-in only) ──
+    if (!coords || coords.latitude === undefined || coords.longitude === undefined) {
+      const err = new Error("Location coordinates are required to check-in");
       err.statusCode = 400;
       throw err;
     }
+
+    const companySettings = await CompanySetting.findOne();
+    if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
+      const allowedRadius = Number(companySettings.radius) || 50;
+      const distance = calculateDistance(
+        Number(coords.latitude),
+        Number(coords.longitude),
+        Number(companySettings.latitude),
+        Number(companySettings.longitude)
+      );
+      if (distance > allowedRadius) {
+        const err = new Error(`Check-in failed: You must be within ${allowedRadius} meters of the office. (Current distance: ${Math.round(distance)}m)`);
+        err.statusCode = 400;
+        throw err;
+      }
+    }
   }
+  // On WFH days: coords are optional and no radius check is performed
 
   const checkIn = formatTime12(new Date());
   const status = resolveCheckInStatus(checkIn);
 
+  const locationData = (coords?.latitude !== undefined && coords?.longitude !== undefined)
+    ? { lat: coords.latitude, lng: coords.longitude }
+    : { lat: null, lng: null };
+
   if (record) {
     record.checkIn = checkIn;
     record.status = status;
-    record.location = { lat: coords.latitude, lng: coords.longitude };
+    record.location = locationData;
+    record.workMode = isWFHDay ? "WFH" : "Office";
     await record.save();
   } else {
     record = await Attendance.create({
@@ -102,7 +115,8 @@ const employeeCheckIn = async (userId, coords) => {
       date: new Date(todayStr),
       status,
       checkIn,
-      location: { lat: coords.latitude, lng: coords.longitude },
+      location: locationData,
+      workMode: isWFHDay ? "WFH" : "Office",
     });
   }
 
@@ -137,25 +151,31 @@ const employeeCheckOut = async (userId, coords) => {
     throw err;
   }
 
-  // ── Geofencing radius validation ──
-  if (!coords || coords.latitude === undefined || coords.longitude === undefined) {
-    const err = new Error("Location coordinates are required to check-out");
-    err.statusCode = 400;
-    throw err;
-  }
+  // ── Check if this was a WFH day (either stored on record or live check) ──
+  const isWFHDay = record.workMode === "WFH" || !!(await wfhService.getTodayWFH(employee._id));
 
-  const companySettings = await CompanySetting.findOne();
-  if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
-    const distance = calculateDistance(
-      Number(coords.latitude),
-      Number(coords.longitude),
-      Number(companySettings.latitude),
-      Number(companySettings.longitude)
-    );
-    if (distance > 50) {
-      const err = new Error(`Check-out failed: You must be within 50 meters of the office. (Current distance: ${Math.round(distance)}m)`);
+  if (!isWFHDay) {
+    // ── Geofencing radius validation (office check-out only) ──
+    if (!coords || coords.latitude === undefined || coords.longitude === undefined) {
+      const err = new Error("Location coordinates are required to check-out");
       err.statusCode = 400;
       throw err;
+    }
+
+    const companySettings = await CompanySetting.findOne();
+    if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
+      const allowedRadius = Number(companySettings.radius) || 50;
+      const distance = calculateDistance(
+        Number(coords.latitude),
+        Number(coords.longitude),
+        Number(companySettings.latitude),
+        Number(companySettings.longitude)
+      );
+      if (distance > allowedRadius) {
+        const err = new Error(`Check-out failed: You must be within ${allowedRadius} meters of the office. (Current distance: ${Math.round(distance)}m)`);
+        err.statusCode = 400;
+        throw err;
+      }
     }
   }
 
@@ -164,11 +184,16 @@ const employeeCheckOut = async (userId, coords) => {
 
   record.checkOut = checkOut;
   record.hoursWorked = hoursWorked;
-  record.checkOutLocation = { lat: coords.latitude, lng: coords.longitude };
+  if (coords?.latitude !== undefined && coords?.longitude !== undefined) {
+    record.checkOutLocation = { lat: coords.latitude, lng: coords.longitude };
+  }
 
   if (["Present", "Late", "Half Day"].includes(record.status)) {
     record.status = hoursWorked > 0 && hoursWorked < HALF_DAY_HOURS ? "Half Day" : record.status;
   }
+
+  // Ensure workMode is correctly set on checkout record too
+  if (isWFHDay) record.workMode = "WFH";
 
   await record.save();
   await record.populate("employee", "firstName lastName employeeId department");

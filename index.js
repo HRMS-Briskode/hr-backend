@@ -43,6 +43,8 @@ app.use("/api/tracking", require("./routes/trackingRoutes"));
 app.use("/api/jobs", require("./routes/jobRoutes"));
 app.use("/api/applications", require("./routes/applicationRoutes"));
 app.use("/api/leaves", require("./routes/leaveRoutes"));
+app.use("/api/wfh", require("./routes/wfhRoutes"));
+
 app.use("/api/notifications", require("./routes/notificationRoutes"));
 app.use("/api/tasks", require("./routes/taskRoutes"));
 app.use("/api/holidays", require("./routes/holidayRoutes"));
