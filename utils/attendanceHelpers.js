@@ -54,10 +54,11 @@ const calculateHours = (checkIn, checkOut) => {
 };
 
 const buildDateRangeForDay = (dateStr) => {
-  const start = new Date(dateStr);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(dateStr);
-  end.setHours(23, 59, 59, 999);
+  const cleanDateStr = typeof dateStr === "string" && dateStr.includes("T")
+    ? dateStr.split("T")[0]
+    : String(dateStr);
+  const start = new Date(`${cleanDateStr}T00:00:00.000Z`);
+  const end = new Date(`${cleanDateStr}T23:59:59.999Z`);
   return { $gte: start, $lte: end };
 };
 

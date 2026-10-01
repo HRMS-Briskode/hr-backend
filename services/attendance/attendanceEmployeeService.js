@@ -25,21 +25,19 @@ const getUserEmployee = async (userId) => {
 
 const employeeCheckIn = async (userId, coords) => {
   const employee = await getUserEmployee(userId);
-  const todayDateObj = new Date();
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const isSunday = new Date(`${todayStr}T12:00:00Z`).getUTCDay() === 0;
 
-  if (todayDateObj.getDay() === 0) {
+  if (isSunday) {
     const err = new Error("Check-in is disabled on Sundays (Mon-Sat only)");
     err.statusCode = 400;
     throw err;
   }
 
-  const todayStr = todayDateObj.toISOString().split("T")[0];
   const todayRange = buildDateRangeForDay(todayStr);
 
-  const startOfToday = new Date(todayStr);
-  startOfToday.setHours(0, 0, 0, 0);
-  const endOfToday = new Date(todayStr);
-  endOfToday.setHours(23, 59, 59, 999);
+  const startOfToday = new Date(`${todayStr}T00:00:00.000Z`);
+  const endOfToday = new Date(`${todayStr}T23:59:59.999Z`);
 
   const approvedLeave = await Leave.findOne({
     employee: employee._id,
@@ -67,7 +65,7 @@ const employeeCheckIn = async (userId, coords) => {
   }
 
   // ── Check if today is an approved WFH day ──────────────────
-  const wfhRecord = await wfhService.getTodayWFH(employee._id);
+  const wfhRecord = await wfhService.getTodayWFH(employee._id, todayStr);
   const isWFHDay = !!wfhRecord;
 
   if (!isWFHDay) {
@@ -126,7 +124,7 @@ const employeeCheckIn = async (userId, coords) => {
 
 const employeeCheckOut = async (userId, coords) => {
   const employee = await getUserEmployee(userId);
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const todayRange = buildDateRangeForDay(todayStr);
 
   const record = await Attendance.findOne({ employee: employee._id, date: todayRange });
@@ -152,7 +150,7 @@ const employeeCheckOut = async (userId, coords) => {
   }
 
   // ── Check if this was a WFH day (either stored on record or live check) ──
-  const isWFHDay = record.workMode === "WFH" || !!(await wfhService.getTodayWFH(employee._id));
+  const isWFHDay = record.workMode === "WFH" || !!(await wfhService.getTodayWFH(employee._id, todayStr));
 
   if (!isWFHDay) {
     // ── Geofencing radius validation (office check-out only) ──

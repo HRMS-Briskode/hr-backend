@@ -10,18 +10,22 @@ const withStatus = (message, statusCode) => {
   return error;
 };
 
-// ─── Build date range for a given day ─────────────────────────
-const dayRange = (date) => {
-  const d = new Date(date);
-  const start = new Date(d); start.setHours(0, 0, 0, 0);
-  const end = new Date(d);   end.setHours(23, 59, 59, 999);
-  return { start, end };
+// ─── Build date range for a given day in IST ─────────────────
+const dayRange = (date = new Date()) => {
+  const dateStr = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? date
+    : new Date(date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+  const start = new Date(`${dateStr}T00:00:00.000Z`);
+  const end = new Date(`${dateStr}T23:59:59.999Z`);
+  return { start, end, dateStr };
 };
 
 // ─── Apply for WFH ────────────────────────────────────────────
 const applyWFH = async ({ employee, startDate, endDate, numberOfDays, reason }) => {
   const start = new Date(startDate);
   const end = new Date(endDate);
+  end.setUTCHours(23, 59, 59, 999);
 
   if (start > end) throw withStatus("Start date must be before or equal to end date", 400);
 
@@ -92,13 +96,13 @@ const getWFHStats = async (employeeId) => {
 };
 
 // ─── Check if TODAY is an approved WFH day for an employee ────
-const getTodayWFH = async (employeeId) => {
-  const now = new Date();
-  const { start, end } = dayRange(now);
+const getTodayWFH = async (employeeId, date = new Date()) => {
+  if (!employeeId) return null;
+  const { start, end } = dayRange(date);
 
   return WFHRequest.findOne({
     employee: employeeId,
-    status: "Approved",
+    status: { $in: ["Approved", "approved"] },
     startDate: { $lte: end },
     endDate:   { $gte: start },
   });
