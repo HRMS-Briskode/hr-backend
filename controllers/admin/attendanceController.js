@@ -1,8 +1,14 @@
-// @ts-nocheck
-
-
 const attendanceService = require("../../services/attendance/attendanceService");
 const { sendSuccess, sendError, sendBadRequest } = require("../../utils/responseHandler");
+
+const getMonthlyReport = async (req, res) => {
+  try {
+    const report = await attendanceService.getMonthlyReport(req.query);
+    return sendSuccess(res, report);
+  } catch (error) {
+    return sendError(res, "Error generating monthly report", 500, error.message);
+  }
+};
 
 
 const getAttendance = async (req, res) => {
@@ -83,4 +89,5 @@ module.exports = {
   updateAttendance,
   deleteAttendance,
   getEmployeeMonthlyReport,
+  getMonthlyReport,
 };

@@ -7,6 +7,7 @@ const {
   buildDateRangeForDay,
   buildDateRangeForMonth,
   summariseRecords,
+  calculateWorkingDays,
 } = require("../../utils/attendanceHelpers");
 const { normalizeTime12 } = require("../../utils/attendanceTime");
 
@@ -204,6 +205,69 @@ const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
   };
 };
 
+// ─── All-employees monthly attendance report (admin) ─────────────────────────
+const getMonthlyReport = async ({ month, year, department }) => {
+  const m = parseInt(month) || new Date().getMonth() + 1;
+  const y = parseInt(year)  || new Date().getFullYear();
+
+  const employeeFilter = { status: "Active" };
+  if (department && department !== "All") employeeFilter.department = department;
+
+  const employees = await Employee.find(employeeFilter)
+    .select("firstName lastName employeeId department designation avatar");
+
+  const dateRange   = buildDateRangeForMonth(m, y);
+  const workingDays = calculateWorkingDays(m, y);
+
+  // Single DB query for all attendance records in the month
+  const employeeIds = employees.map((e) => e._id);
+  const allRecords  = await Attendance.find({
+    employee: { $in: employeeIds },
+    date:     dateRange,
+  }).sort({ date: 1 });
+
+  // Group records by employee id
+  const recordsByEmployee = {};
+  for (const rec of allRecords) {
+    const empId = rec.employee?.toString();
+    if (!empId) continue;
+    if (!recordsByEmployee[empId]) recordsByEmployee[empId] = [];
+    recordsByEmployee[empId].push(rec);
+  }
+
+  // Build per-employee entries
+  const report = employees.map((emp) => {
+    const empRecords = recordsByEmployee[emp._id.toString()] || [];
+    const summary    = summariseRecords(empRecords);
+    const rate       = workingDays > 0
+      ? ((summary.present / workingDays) * 100).toFixed(1)
+      : "0.0";
+    return {
+      employee: emp,
+      summary:  { ...summary, workingDays, attendanceRate: rate },
+      dailyRecords: empRecords,
+    };
+  });
+
+  // Org-level aggregates
+  const totalEmployees = employees.length;
+  const orgSummary = {
+    totalEmployees,
+    workingDays,
+    avgAttendanceRate: totalEmployees > 0
+      ? (report.reduce((s, r) => s + parseFloat(r.summary.attendanceRate), 0) / totalEmployees).toFixed(1)
+      : "0.0",
+    totalPresent:  report.reduce((s, r) => s + r.summary.present,  0),
+    totalAbsent:   report.reduce((s, r) => s + r.summary.absent,   0),
+    totalLate:     report.reduce((s, r) => s + r.summary.late,     0),
+    totalOnLeave:  report.reduce((s, r) => s + r.summary.onLeave,  0),
+    totalHalfDay:  report.reduce((s, r) => s + r.summary.halfDay,  0),
+    totalHours:    report.reduce((s, r) => s + r.summary.totalHours, 0).toFixed(1),
+  };
+
+  return { month: m, year: y, orgSummary, report };
+};
+
 module.exports = {
   getAttendance,
   getTodaySummary,
@@ -212,4 +276,5 @@ module.exports = {
   updateAttendance,
   deleteAttendance,
   getEmployeeMonthlyReport,
+  getMonthlyReport,
 };

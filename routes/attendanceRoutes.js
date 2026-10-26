@@ -4,12 +4,13 @@ const router = express.Router();
 const {
     getAttendance, getTodaySummary, markAttendance,
     markBulkAttendance, updateAttendance, deleteAttendance,
-    getEmployeeMonthlyReport,
+    getEmployeeMonthlyReport, getMonthlyReport,
 } = require("../controllers/admin/attendanceController");
 const { checkIn, checkOut } = require("../controllers/employee/attendanceController");
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 
 router.get("/today/summary", protect, authorizeRoles("admin"), getTodaySummary);
+router.get("/monthly-report", protect, authorizeRoles("admin"), getMonthlyReport);
 router.get("/report/:employeeId", protect, authorizeRoles("admin", "employee"), getEmployeeMonthlyReport);
 router.post("/check-in", protect, authorizeRoles("employee"), checkIn);
 router.post("/check-out", protect, authorizeRoles("employee"), checkOut);

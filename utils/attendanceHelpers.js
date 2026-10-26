@@ -99,4 +99,15 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
   return R * c; // returns distance in meters
 };
 
-module.exports = { calculateDistance, calculateHours, buildDateRangeForDay, buildDateRangeForMonth, summariseRecords };
+// Count working days (Mon–Sat) in a given month (Sundays excluded)
+const calculateWorkingDays = (month, year) => {
+  const start = new Date(year, month - 1, 1);
+  const end   = new Date(year, month, 0); // last day of month
+  let count = 0;
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() !== 0) count++; // exclude Sunday
+  }
+  return count;
+};
+
+module.exports = { calculateDistance, calculateHours, buildDateRangeForDay, buildDateRangeForMonth, summariseRecords, calculateWorkingDays };
