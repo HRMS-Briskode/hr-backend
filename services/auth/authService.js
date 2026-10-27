@@ -42,10 +42,6 @@ const loginUser = async ({ email, password, role }) => {
     throw withStatus("Invalid email or password", 401);
   }
 
-  if (role && user.role !== role) {
-    throw withStatus(`This account does not have access to the ${role} dashboard`, 403);
-  }
-
   user.lastLogin = new Date();
   await user.save({ validateBeforeSave: false });
 

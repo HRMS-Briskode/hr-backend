@@ -15,12 +15,32 @@ const getUserEmployee = async (userId) => {
     err.statusCode = 404;
     throw err;
   }
-  if (!user.employee) {
-    const err = new Error("Employee profile not found");
-    err.statusCode = 404;
-    throw err;
+  if (user.employee) return user.employee;
+
+  if (["admin", "hr"].includes(user.role)) {
+    const Employee = require("../../models/Employee");
+    let employee = await Employee.findOne({ email: user.email.toLowerCase() });
+    if (!employee) {
+      const nameParts = (user.name || "Admin").trim().split(" ");
+      employee = await Employee.create({
+        firstName: nameParts[0] || "Admin",
+        lastName: nameParts.slice(1).join(" ") || nameParts[0] || "User",
+        email: user.email.toLowerCase(),
+        phone: "0000000000",
+        department: user.role === "hr" ? "HR" : "Operations",
+        designation: user.role === "hr" ? "HR Manager" : "Administrator",
+        salary: 0,
+        joiningDate: new Date(),
+      });
+    }
+    user.employee = employee._id;
+    await user.save();
+    return employee;
   }
-  return user.employee;
+
+  const err = new Error("Employee profile not found");
+  err.statusCode = 404;
+  throw err;
 };
 
 const employeeCheckIn = async (userId, coords) => {
@@ -122,7 +142,7 @@ const employeeCheckIn = async (userId, coords) => {
   return record;
 };
 
-const employeeCheckOut = async (userId, coords) => {
+const employeeCheckOut = async (userId, coords, workUpdate) => {
   const employee = await getUserEmployee(userId);
   const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const todayRange = buildDateRangeForDay(todayStr);
@@ -192,6 +212,11 @@ const employeeCheckOut = async (userId, coords) => {
 
   // Ensure workMode is correctly set on checkout record too
   if (isWFHDay) record.workMode = "WFH";
+
+  if (workUpdate && typeof workUpdate === "string") {
+    record.workUpdate = workUpdate.trim();
+    record.remarks = workUpdate.trim();
+  }
 
   await record.save();
   await record.populate("employee", "firstName lastName employeeId department");

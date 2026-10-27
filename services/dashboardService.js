@@ -127,9 +127,29 @@ const getDashboardStats = async () => {
 };
 
 const getEmployeeDashboardStats = async (userId) => {
-  const user = await User.findById(userId).populate("employee");
+  let user = await User.findById(userId).populate("employee");
   if (!user) {
     throw withStatus("User not found", 404);
+  }
+
+  if (!user.employee && ["admin", "hr"].includes(user.role)) {
+    const Employee = require("../models/Employee");
+    let employee = await Employee.findOne({ email: user.email.toLowerCase() });
+    if (!employee) {
+      const nameParts = (user.name || "Admin").trim().split(" ");
+      employee = await Employee.create({
+        firstName: nameParts[0] || "Admin",
+        lastName: nameParts.slice(1).join(" ") || nameParts[0] || "User",
+        email: user.email.toLowerCase(),
+        phone: "0000000000",
+        department: user.role === "hr" ? "HR" : "Operations",
+        designation: user.role === "hr" ? "HR Manager" : "Administrator",
+        salary: 0,
+        joiningDate: new Date(),
+      });
+    }
+    user.employee = employee;
+    await User.findByIdAndUpdate(userId, { employee: employee._id });
   }
 
   if (!user.employee) {

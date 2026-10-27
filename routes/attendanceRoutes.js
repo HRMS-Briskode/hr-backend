@@ -9,14 +9,14 @@ const {
 const { checkIn, checkOut } = require("../controllers/employee/attendanceController");
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 
-router.get("/today/summary", protect, authorizeRoles("admin"), getTodaySummary);
-router.get("/monthly-report", protect, authorizeRoles("admin"), getMonthlyReport);
-router.get("/report/:employeeId", protect, authorizeRoles("admin", "employee"), getEmployeeMonthlyReport);
-router.post("/check-in", protect, authorizeRoles("employee"), checkIn);
-router.post("/check-out", protect, authorizeRoles("employee"), checkOut);
+router.get("/today/summary", protect, authorizeRoles("admin", "hr"), getTodaySummary);
+router.get("/monthly-report", protect, authorizeRoles("admin", "hr"), getMonthlyReport);
+router.get("/report/:employeeId", protect, authorizeRoles("admin", "hr", "employee"), getEmployeeMonthlyReport);
+router.post("/check-in", protect, authorizeRoles("employee", "admin", "hr"), checkIn);
+router.post("/check-out", protect, authorizeRoles("employee", "admin", "hr"), checkOut);
 router.post("/bulk", protect, authorizeRoles("admin"), markBulkAttendance);
 router.route("/")
-    .get(protect, authorizeRoles("admin"), getAttendance)
+    .get(protect, authorizeRoles("admin", "hr"), getAttendance)
     .post(protect, authorizeRoles("admin"), markAttendance);
 router.route("/:id")
     .put(protect, authorizeRoles("admin"), updateAttendance)

@@ -52,6 +52,12 @@ const attendanceSchema = new mongoose.Schema(
             default: "",
         },
 
+        workUpdate: {
+            type: String,
+            trim: true,
+            default: "",
+        },
+
         location: {
             lat: {
                 type: Number,
