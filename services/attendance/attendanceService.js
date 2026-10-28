@@ -172,25 +172,115 @@ const resolvePastAbsents = async (filter = {}) => {
   }
 };
 
+// Ensure all active employees have attendance entries (e.g. Absent if not checked in) for a given date
+const ensureDailyAttendanceForDate = async (dateStr) => {
+  try {
+    const cleanDate = typeof dateStr === "string" && dateStr.includes("T") ? dateStr.split("T")[0] : String(dateStr);
+    const dayDate = new Date(`${cleanDate}T00:00:00.000Z`);
+    const dayOfWeek = new Date(`${cleanDate}T12:00:00Z`).getUTCDay();
+
+    // Sundays are off
+    if (dayOfWeek === 0) return;
+
+    // Check holidays
+    const holidays = await Holiday.find({ isApproved: true });
+    const isHoliday = holidays.some((h) => {
+      const hStart = new Date(h.date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      const hEnd = h.endDate ? new Date(h.endDate) : hStart;
+      const hEndStr = new Date(hEnd).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      return cleanDate >= hStart && cleanDate <= hEndStr;
+    });
+    if (isHoliday) return;
+
+    // Sync any approved leaves for that period
+    const parts = cleanDate.split("-");
+    if (parts.length === 3) {
+      await syncApprovedLeaves({ month: parts[1], year: parts[0] });
+    }
+
+    const activeEmployees = await Employee.find({
+      status: "Active",
+      $or: [
+        { joiningDate: { $lte: new Date(`${cleanDate}T23:59:59.999Z`) } },
+        { joiningDate: { $exists: false } },
+        { joiningDate: null },
+      ],
+    });
+
+    const dayRange = buildDateRangeForDay(cleanDate);
+    const existingRecords = await Attendance.find({ date: dayRange });
+    const recordedIds = new Set(existingRecords.map((r) => r.employee.toString()));
+
+    const absentDocs = [];
+    for (const emp of activeEmployees) {
+      if (!recordedIds.has(emp._id.toString())) {
+        absentDocs.push({
+          employee: emp._id,
+          date: dayDate,
+          status: "Absent",
+          hoursWorked: 0,
+          checkIn: "",
+          checkOut: "",
+          remarks: "Absent: Did not check in",
+        });
+      }
+    }
+
+    if (absentDocs.length > 0) {
+      try {
+        await Attendance.insertMany(absentDocs, { ordered: false });
+      } catch (err) {
+        // ignore duplicate keys if parallel
+      }
+    }
+  } catch (err) {
+    console.error("ensureDailyAttendanceForDate error:", err);
+  }
+};
+
 const getAttendance = async ({ date, employeeId, month, year }) => {
   await resolveForgottenCheckouts();
   const filter = {};
 
-  if (date)          filter.date     = buildDateRangeForDay(date);
-  if (month && year) filter.date     = buildDateRangeForMonth(parseInt(month), parseInt(year));
-  if (employeeId)    filter.employee = employeeId;
+  if (date) {
+    filter.date = buildDateRangeForDay(date);
+    if (!employeeId) {
+      await ensureDailyAttendanceForDate(date);
+    }
+  }
+  if (month && year) {
+    filter.date = buildDateRangeForMonth(parseInt(month), parseInt(year));
+    await resolvePastAbsents({ month, year, employee: employeeId });
+  }
+  if (employeeId) filter.employee = employeeId;
 
-  return await Attendance.find(filter)
+  const records = await Attendance.find(filter)
     .populate("employee", "firstName lastName employeeId department designation avatar")
     .sort({ date: -1 });
+
+  if (date) {
+    const statusOrder = { Present: 1, Late: 2, "Half Day": 3, "On Leave": 4, Absent: 5 };
+    records.sort((a, b) => {
+      const orderA = statusOrder[a.status] || 99;
+      const orderB = statusOrder[b.status] || 99;
+      if (orderA !== orderB) return orderA - orderB;
+      const nameA = `${a.employee?.firstName || ""} ${a.employee?.lastName || ""}`.toLowerCase();
+      const nameB = `${b.employee?.firstName || ""} ${b.employee?.lastName || ""}`.toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+  }
+
+  return records;
 };
 
 
 // Get today's attendance summary for the admin dashboard
 const getTodaySummary = async () => {
   await resolveForgottenCheckouts();
-  const todayRange = buildDateRangeForDay(new Date().toISOString().split("T")[0]);
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  await ensureDailyAttendanceForDate(todayStr);
 
+  const todayRange = buildDateRangeForDay(todayStr);
   const dateFilter = { date: todayRange };
 
   const [present, absent, onLeave, halfDay, late, totalEmployees] = await Promise.all([
@@ -202,6 +292,8 @@ const getTodaySummary = async () => {
     Employee.countDocuments({ status: "Active" }),
   ]);
 
+  const attendingCount = present + late + halfDay;
+
   return {
     present,
     absent,
@@ -210,8 +302,8 @@ const getTodaySummary = async () => {
     late,
     totalEmployees,
     attendanceRate: totalEmployees > 0
-      ? ((present / totalEmployees) * 100).toFixed(1)
-      : 0,
+      ? ((attendingCount / totalEmployees) * 100).toFixed(1)
+      : "0.0",
   };
 };
 
