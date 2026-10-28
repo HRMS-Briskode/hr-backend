@@ -11,6 +11,7 @@ const {
 const router = express.Router();
 
 // ─── GET Routes ───────────────────────────────────────────────
+router.get("/action", leaveController.handleEmailLeaveAction);
 router.get("/", protect, leaveController.getLeaves);
 router.get("/stats", protect, validateEmployeeIdQuery, leaveController.getLeaveStats);
 router.get("/recent", protect, validateEmployeeIdQuery, leaveController.getRecentLeaves);

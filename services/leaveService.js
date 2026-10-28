@@ -3,7 +3,13 @@
 const Leave = require("../models/Leave");
 const Attendance = require("../models/Attendance");
 const User = require("../models/User");
+const CompanySetting = require("../models/CompanySetting");
+const jwt = require("jsonwebtoken");
 const notificationService = require("./notificationService");
+const {
+  sendLeaveApplicationEmail,
+  sendLeaveDecisionEmail,
+} = require("./emailService");
 const {
   buildLeavesFilter,
   getCurrentYearRange,
@@ -102,6 +108,32 @@ const getLeaveStats = async (employeeId) => {
   };
 };
 
+const getAdminAndHrEmails = async () => {
+  const recipients = new Set();
+  try {
+    const company = await CompanySetting.findOne().lean();
+    if (company?.hrEmail) recipients.add(company.hrEmail.trim().toLowerCase());
+    if (company?.email) recipients.add(company.email.trim().toLowerCase());
+  } catch (err) {
+    console.error("Error fetching company setting emails:", err);
+  }
+
+  try {
+    const users = await User.find({ role: { $in: ["admin", "hr"] }, isActive: { $ne: false } }).select("email").lean();
+    users.forEach((u) => {
+      if (u.email) recipients.add(u.email.trim().toLowerCase());
+    });
+  } catch (err) {
+    console.error("Error fetching admin/hr users:", err);
+  }
+
+  if (recipients.size === 0 && process.env.EMAIL_USER) {
+    recipients.add(process.env.EMAIL_USER.trim().toLowerCase());
+  }
+
+  return Array.from(recipients);
+};
+
 const createLeave = async ({ employee, leaveType, startDate, endDate, numberOfDays, reason }) => {
   const start = new Date(startDate);
   const end = new Date(endDate);
@@ -126,7 +158,7 @@ const createLeave = async ({ employee, leaveType, startDate, endDate, numberOfDa
   });
 
   await newLeave.save();
-  await newLeave.populate("employee", "firstName lastName email designation");
+  await newLeave.populate("employee", "firstName lastName email employeeId department designation");
 
   const employeeName = `${newLeave.employee?.firstName || ""} ${newLeave.employee?.lastName || ""}`.trim();
   await notificationService.createNotification({
@@ -136,6 +168,39 @@ const createLeave = async ({ employee, leaveType, startDate, endDate, numberOfDa
     type: "leave_request",
     link: "/leaves",
   });
+
+  // Asynchronously send 1-click review email to Admin & HR
+  (async () => {
+    try {
+      const token = jwt.sign(
+        { leaveId: newLeave._id.toString(), type: "leave_email_action" },
+        process.env.JWT_SECRET || "hrflow_super_secret_key_2026",
+        { expiresIn: "7d" }
+      );
+      const SERVER_URL = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 8000}`;
+      const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5174";
+      const approveUrl = `${SERVER_URL}/api/leaves/action?token=${encodeURIComponent(token)}&decision=Approved`;
+      const rejectUrl = `${SERVER_URL}/api/leaves/action?token=${encodeURIComponent(token)}&decision=Rejected`;
+      const portalUrl = `${CLIENT_URL}/leaves`;
+
+      const [adminHrEmails, company] = await Promise.all([
+        getAdminAndHrEmails(),
+        CompanySetting.findOne().lean(),
+      ]);
+
+      await sendLeaveApplicationEmail({
+        recipients: adminHrEmails,
+        employee: newLeave.employee,
+        leave: newLeave,
+        approveUrl,
+        rejectUrl,
+        portalUrl,
+        companyName: company?.name || process.env.COMPANY_NAME || "Briskode Technology",
+      });
+    } catch (emailErr) {
+      console.error("Failed to send leave notification email to Admin/HR:", emailErr);
+    }
+  })();
 
   return newLeave;
 };
@@ -160,7 +225,7 @@ const updateLeave = async (leaveId, { status, managerNotes }, approvedBy) => {
       updatedAt: new Date(),
     },
     { new: true }
-  ).populate("employee", "firstName lastName email designation");
+  ).populate("employee", "firstName lastName email employeeId department designation");
 
   if (!leave) {
     throw withStatus("Leave request not found", 404);
@@ -182,6 +247,27 @@ const updateLeave = async (leaveId, { status, managerNotes }, approvedBy) => {
         type: "leave_status",
         link: "/leaves",
       });
+    }
+
+    // Also send decision email to employee
+    if (leave.employee?.email) {
+      (async () => {
+        try {
+          const company = await CompanySetting.findOne().lean();
+          const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5174";
+          await sendLeaveDecisionEmail({
+            recipient: leave.employee.email,
+            employeeName: `${leave.employee.firstName || ""} ${leave.employee.lastName || ""}`.trim(),
+            leave,
+            decision: status,
+            managerNotes: leave.managerNotes || managerNotes || "",
+            portalUrl: `${CLIENT_URL}/leaves`,
+            companyName: company?.name || process.env.COMPANY_NAME || "Briskode Technology",
+          });
+        } catch (decisionEmailErr) {
+          console.error("Failed to send leave decision email to employee:", decisionEmailErr);
+        }
+      })();
     }
   }
 
