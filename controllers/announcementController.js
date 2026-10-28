@@ -1,4 +1,6 @@
 const Announcement = require("../models/Announcement");
+const Employee = require("../models/Employee");
+const { sendNewsFeedEmail } = require("../services/emailService");
 
 // @desc    Get all announcements (sorted by pinned first, then newest)
 // @route   GET /api/announcements
@@ -23,11 +25,12 @@ exports.getAnnouncements = async (req, res) => {
 exports.createAnnouncement = async (req, res) => {
     try {
         const { title, content } = req.body;
-        // Parse isPinned from FormData string if needed
+        // Parse isPinned and sendEmail from FormData string if needed
         const isPinned = req.body.isPinned === "true" || req.body.isPinned === true;
+        const sendEmail = req.body.sendEmail === "true" || req.body.sendEmail === true;
 
-        // Only admin/hr can pin posts
-        const canPin = ["admin", "hr"].includes(req.user.role);
+        // Only admin/hr can pin posts and broadcast emails
+        const canBroadcast = ["admin", "hr"].includes(req.user.role);
 
         let imagePath = null;
         if (req.file) {
@@ -38,11 +41,37 @@ exports.createAnnouncement = async (req, res) => {
             title,
             content,
             image: imagePath,
-            isPinned: canPin && isPinned ? true : false,
+            isPinned: canBroadcast && isPinned ? true : false,
             author: req.user._id, 
         });
 
         const populatedAnnouncement = await Announcement.findById(announcement._id).populate("author", "name role avatar");
+
+        // Broadcast to all active employee emails asynchronously if opted-in
+        if (canBroadcast && sendEmail) {
+            (async () => {
+                try {
+                    const activeEmployees = await Employee.find({ status: "Active" }).select("email");
+                    const emails = Array.from(new Set(
+                        activeEmployees
+                            .map(e => e.email?.trim().toLowerCase())
+                            .filter(email => email && email.includes("@"))
+                    ));
+
+                    if (emails.length > 0) {
+                        await sendNewsFeedEmail({
+                            recipients: emails,
+                            title,
+                            content,
+                            authorName: req.user.name || "HR / Management",
+                        });
+                        console.log(`News feed email broadcasted to ${emails.length} active employees for: "${title}"`);
+                    }
+                } catch (emailErr) {
+                    console.error("Failed to broadcast news feed email:", emailErr);
+                }
+            })();
+        }
 
         res.status(201).json({ success: true, announcement: populatedAnnouncement });
     } catch (error) {

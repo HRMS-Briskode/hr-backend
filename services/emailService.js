@@ -68,4 +68,102 @@ const sendPasswordResetEmail = async ({ to, name, resetUrl }) => {
   return transporter.sendMail(mailOptions);
 };
 
-module.exports = { sendQuotationEmail, sendInvoiceEmail, sendPasswordResetEmail };
+const sendNewsFeedEmail = async ({ recipients, title, content, authorName }) => {
+  if (!recipients || recipients.length === 0) return null;
+
+  const companyName = process.env.COMPANY_NAME || "Briskode Technology";
+  const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+  const postUrl = `${clientUrl}/announcements`;
+
+  const formattedContent = String(content || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\n\n+/g, "</p><p style='margin: 14px 0; color: #334155; line-height: 1.7; font-size: 15px;'>")
+    .replace(/\n/g, "<br/>");
+
+  const mailOptions = {
+    from: `"${companyName}" <${process.env.EMAIL_USER}>`,
+    to: process.env.EMAIL_USER,
+    bcc: recipients,
+    subject: `Announcement: ${title}`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="margin: 0; padding: 24px 12px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+        <table align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);">
+          
+          <!-- Top Accent Bar -->
+          <tr>
+            <td style="height: 4px; background-color: #0f172a;"></td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td style="padding: 24px 32px 20px; border-bottom: 1px solid #edf2f7;">
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="left" style="vertical-align: middle;">
+                    <span style="font-size: 16px; font-weight: 700; color: #0f172a; letter-spacing: -0.2px;">${companyName}</span>
+                  </td>
+                  <td align="right" style="vertical-align: middle;">
+                    <span style="display: inline-block; padding: 3px 9px; background-color: #f1f5f9; border-radius: 6px; font-size: 11px; font-weight: 600; color: #475569; letter-spacing: 0.3px;">Company Update</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td style="padding: 32px 32px 24px;">
+              <!-- Title -->
+              <h1 style="margin: 0 0 8px 0; font-size: 21px; font-weight: 700; color: #0f172a; line-height: 1.35; letter-spacing: -0.3px;">
+                ${title}
+              </h1>
+
+              <!-- Meta info -->
+              <p style="margin: 0 0 24px 0; font-size: 13px; color: #64748b; line-height: 1.4;">
+                Posted by <strong style="color: #334155;">${authorName || "Management"}</strong> &bull; ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+              </p>
+
+              <!-- Message Body -->
+              <div style="border-top: 1px solid #f1f5f9; padding-top: 20px; color: #334155; font-size: 15px; line-height: 1.7;">
+                <p style="margin: 0;">${formattedContent}</p>
+              </div>
+
+              <!-- Action Button -->
+              <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #f1f5f9;">
+                <a href="${postUrl}" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; padding: 11px 24px; border-radius: 8px; letter-spacing: 0.2px;">
+                  View on News Feed &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #fafbfc; padding: 20px 32px; border-top: 1px solid #edf2f7; text-align: left;">
+              <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.6;">
+                You received this notice as an active employee of <strong>${companyName}</strong>.
+              </p>
+              <p style="margin: 4px 0 0 0; font-size: 11px; color: #94a3b8;">
+                Internal Communications &bull; HR Management System
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </body>
+      </html>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
+module.exports = { sendQuotationEmail, sendInvoiceEmail, sendPasswordResetEmail, sendNewsFeedEmail };
