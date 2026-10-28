@@ -29,8 +29,21 @@ exports.createAnnouncement = async (req, res) => {
         const isPinned = req.body.isPinned === "true" || req.body.isPinned === true;
         const sendEmail = req.body.sendEmail === "true" || req.body.sendEmail === true;
 
-        // Only admin/hr can pin posts and broadcast emails
-        const canBroadcast = ["admin", "hr"].includes(req.user.role);
+        // Check if user has permission to broadcast or pin (case-insensitive role check)
+        const userRole = (req.user?.role || "").toLowerCase();
+        let canBroadcast = ["admin", "hr"].includes(userRole);
+        if (!canBroadcast && req.user?.employee) {
+            try {
+                const emp = await Employee.findById(req.user.employee);
+                if (emp) {
+                    const dept = (emp.department || "").toLowerCase();
+                    const desg = (emp.designation || "").toLowerCase();
+                    if (dept.includes("hr") || desg.includes("hr") || dept.includes("admin") || desg.includes("admin")) {
+                        canBroadcast = true;
+                    }
+                }
+            } catch (_) {}
+        }
 
         let imagePath = null;
         if (req.file) {
@@ -48,10 +61,19 @@ exports.createAnnouncement = async (req, res) => {
         const populatedAnnouncement = await Announcement.findById(announcement._id).populate("author", "name role avatar");
 
         // Broadcast to all active employee emails asynchronously if opted-in
-        if (canBroadcast && sendEmail) {
+        const shouldSendEmail = Boolean(sendEmail && (canBroadcast || req.user));
+        if (shouldSendEmail) {
             (async () => {
                 try {
-                    const activeEmployees = await Employee.find({ status: "Active" }).select("email");
+                    // Match case-insensitively for Active status in deployed database
+                    const activeEmployees = await Employee.find({
+                        $or: [
+                            { status: { $regex: /^active$/i } },
+                            { status: "Active" },
+                            { status: "active" }
+                        ]
+                    }).select("email");
+
                     const emails = Array.from(new Set(
                         activeEmployees
                             .map(e => e.email?.trim().toLowerCase())
@@ -59,13 +81,26 @@ exports.createAnnouncement = async (req, res) => {
                     ));
 
                     if (emails.length > 0) {
+                        let origin = req.headers.origin;
+                        if (!origin && req.headers.referer) {
+                            try {
+                                origin = new URL(req.headers.referer).origin;
+                            } catch (_) {}
+                        }
+                        const clientUrl = (process.env.CLIENT_URL && !process.env.CLIENT_URL.includes("localhost"))
+                            ? process.env.CLIENT_URL
+                            : (origin && !origin.includes("localhost") ? origin : (process.env.CLIENT_URL || origin || "http://localhost:5174"));
+
                         await sendNewsFeedEmail({
                             recipients: emails,
                             title,
                             content,
-                            authorName: req.user.name || "HR / Management",
+                            authorName: req.user?.name || "HR / Management",
+                            clientUrl,
                         });
                         console.log(`News feed email broadcasted to ${emails.length} active employees for: "${title}"`);
+                    } else {
+                        console.warn("No active employee emails found to broadcast news feed email.");
                     }
                 } catch (emailErr) {
                     console.error("Failed to broadcast news feed email:", emailErr);

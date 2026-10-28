@@ -68,11 +68,11 @@ const sendPasswordResetEmail = async ({ to, name, resetUrl }) => {
   return transporter.sendMail(mailOptions);
 };
 
-const sendNewsFeedEmail = async ({ recipients, title, content, authorName }) => {
+const sendNewsFeedEmail = async ({ recipients, title, content, authorName, clientUrl: customClientUrl }) => {
   if (!recipients || recipients.length === 0) return null;
 
   const companyName = process.env.COMPANY_NAME || "Briskode Technology";
-  const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+  const clientUrl = customClientUrl || process.env.CLIENT_URL;
   const postUrl = `${clientUrl}/announcements`;
 
   const formattedContent = String(content || "")
