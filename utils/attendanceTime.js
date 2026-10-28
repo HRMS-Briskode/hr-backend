@@ -1,8 +1,11 @@
 // @ts-nocheck
 
 const SHIFT_START = "10:00 AM";
+const SHIFT_END = "5:30 PM";
 const LATE_GRACE_MINUTES = 30;
-const HALF_DAY_HOURS = 4;
+const HALF_DAY_MIN_HOURS = 4;
+const FULL_DAY_MIN_HOURS = 6.5;
+const HALF_DAY_HOURS = 4; // backward compatibility
 
 const toMinutes = (timeStr) => {
   if (!timeStr) return null;
@@ -76,12 +79,30 @@ const canCheckIn = (checkIn) => {
   return checkInMinutes >= shiftStartMinutes;
 };
 
+const determineAttendanceStatus = (checkIn, hoursWorked) => {
+  const hours = Number(hoursWorked) || 0;
+  if (hours <= 0) return "Absent";
+  if (hours < HALF_DAY_MIN_HOURS) return "Absent";
+  if (hours < FULL_DAY_MIN_HOURS) return "Half Day";
+
+  const checkInMinutes = toMinutes(checkIn);
+  const shiftStartMinutes = toMinutes(SHIFT_START);
+  if (checkInMinutes && shiftStartMinutes && checkInMinutes > shiftStartMinutes + LATE_GRACE_MINUTES) {
+    return "Late";
+  }
+  return "Present";
+};
+
 module.exports = {
   SHIFT_START,
+  SHIFT_END,
   LATE_GRACE_MINUTES,
+  HALF_DAY_MIN_HOURS,
+  FULL_DAY_MIN_HOURS,
   HALF_DAY_HOURS,
   formatTime12,
   resolveCheckInStatus,
+  determineAttendanceStatus,
   normalizeTime12,
   canCheckIn,
 };

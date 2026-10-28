@@ -27,13 +27,21 @@ const syncLeaveAttendance = async (leave, status) => {
       await Attendance.findOneAndUpdate(
         { employee: employeeId, date: { $gte: dayStart, $lte: dayEnd } },
         {
-          $set: { status: "On Leave", leaveType: leave.leaveType, checkIn: null, checkOut: null },
-          $setOnInsert: { employee: employeeId, date: dayStart },
+          $set: {
+            date: dayStart,
+            status: "On Leave",
+            leaveType: leave.leaveType,
+            checkIn: null,
+            checkOut: null,
+            hoursWorked: 0,
+            remarks: `On Leave: ${leave.leaveType}`,
+          },
+          $setOnInsert: { employee: employeeId },
         },
         { upsert: true, new: true }
       );
     } else if (status === "Rejected" || status === "Cancelled") {
-      await Attendance.deleteOne({
+      await Attendance.deleteMany({
         employee: employeeId,
         date: { $gte: dayStart, $lte: dayEnd },
         status: "On Leave",
@@ -191,6 +199,7 @@ const deleteLeave = async (leaveId) => {
 };
 
 module.exports = {
+  syncLeaveAttendance,
   getLeaves,
   getLeaveStats,
   createLeave,

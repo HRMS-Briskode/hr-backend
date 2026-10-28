@@ -2,6 +2,8 @@
 
 const Attendance = require("../../models/Attendance");
 const Employee   = require("../../models/Employee");
+const Leave      = require("../../models/Leave");
+const Holiday    = require("../../models/Holiday");
 const {
   calculateHours,
   buildDateRangeForDay,
@@ -9,9 +11,11 @@ const {
   summariseRecords,
   calculateWorkingDays,
 } = require("../../utils/attendanceHelpers");
-const { normalizeTime12 } = require("../../utils/attendanceTime");
+const { normalizeTime12, determineAttendanceStatus } = require("../../utils/attendanceTime");
+const { syncLeaveAttendance } = require("../leaveService");
 
-// Automatically mark past attendance records as "Absent" if employee forgot to check out
+// Automatically mark past attendance records as "Absent" if employee forgot to check out,
+// and ensure hoursWorked matches appropriate status (Half Day / Full Day / Absent)
 const resolveForgottenCheckouts = async (additionalFilter = {}) => {
   try {
     const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -36,8 +40,135 @@ const resolveForgottenCheckouts = async (additionalFilter = {}) => {
         },
       }
     );
+
+    // Re-evaluate past records with hoursWorked to ensure correct status (Half Day vs Present vs Late)
+    const completedRecords = await Attendance.find({
+      hoursWorked: { $gt: 0 },
+      checkIn: { $nin: ["", null] },
+      checkOut: { $nin: ["", null] },
+      status: { $nin: ["On Leave"] },
+      ...additionalFilter,
+    });
+    for (const rec of completedRecords) {
+      const correctStatus = determineAttendanceStatus(rec.checkIn, rec.hoursWorked);
+      if (rec.status !== correctStatus) {
+        rec.status = correctStatus;
+        await rec.save();
+      }
+    }
   } catch (err) {
     console.error("resolveForgottenCheckouts error:", err);
+  }
+};
+
+// Sync all approved leaves for the given month/year and employee
+const syncApprovedLeaves = async ({ employee, month, year } = {}) => {
+  try {
+    const filter = { status: "Approved" };
+    if (employee) filter.employee = employee;
+
+    if (month && year) {
+      const m = parseInt(month);
+      const y = parseInt(year);
+      const startOfMonth = new Date(y, m - 1, 1);
+      const endOfMonth = new Date(y, m, 0, 23, 59, 59, 999);
+      filter.$or = [
+        { startDate: { $gte: startOfMonth, $lte: endOfMonth } },
+        { endDate: { $gte: startOfMonth, $lte: endOfMonth } },
+        { startDate: { $lte: startOfMonth }, endDate: { $gte: endOfMonth } },
+      ];
+    }
+
+    const leaves = await Leave.find(filter);
+    for (const leave of leaves) {
+      await syncLeaveAttendance(leave, "Approved");
+    }
+  } catch (err) {
+    console.error("syncApprovedLeaves error:", err);
+  }
+};
+
+// Automatically populate "Absent" records for past working days without check-in
+const resolvePastAbsents = async (filter = {}) => {
+  try {
+    const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const todayDate = new Date(`${todayStr}T00:00:00.000Z`);
+
+    const empFilter = { status: "Active" };
+    if (filter.employee) empFilter._id = filter.employee;
+    const employees = await Employee.find(empFilter);
+
+    const holidays = await Holiday.find({ isApproved: true });
+    const holidayDates = new Set();
+    holidays.forEach((h) => {
+      const hStart = new Date(h.date);
+      const hEnd = h.endDate ? new Date(h.endDate) : hStart;
+      for (let d = new Date(hStart); d <= hEnd; d.setDate(d.getDate() + 1)) {
+        holidayDates.add(d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+      }
+    });
+
+    const m = filter.month ? parseInt(filter.month) : new Date().getMonth() + 1;
+    const y = filter.year ? parseInt(filter.year) : new Date().getFullYear();
+
+    const monthStart = new Date(y, m - 1, 1);
+    const monthEnd = new Date(y, m, 0);
+
+    const cutoffDate = monthEnd < todayDate ? monthEnd : new Date(todayDate.getTime() - 86400000);
+    if (monthStart > cutoffDate) return;
+
+    for (const emp of employees) {
+      const empJoinDate = emp.joiningDate ? new Date(emp.joiningDate) : monthStart;
+      const empJoinStr = empJoinDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      const joinStart = new Date(`${empJoinStr}T00:00:00.000Z`);
+      const effectiveStart = monthStart > joinStart ? monthStart : joinStart;
+
+      if (effectiveStart > cutoffDate) continue;
+
+      const existingRecords = await Attendance.find({
+        employee: emp._id,
+        date: {
+          $gte: monthStart,
+          $lte: new Date(`${cutoffDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}T23:59:59.999Z`),
+        },
+      });
+
+      const recordedDays = new Set(
+        existingRecords
+          .map((r) => (r.date ? new Date(r.date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : null))
+          .filter(Boolean)
+      );
+
+      const absentDocsToInsert = [];
+      for (let d = new Date(effectiveStart); d <= cutoffDate; d.setDate(d.getDate() + 1)) {
+        const dStr = d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+        const dayOfWeek = new Date(`${dStr}T12:00:00Z`).getUTCDay();
+
+        if (dayOfWeek === 0) continue; // Sunday
+        if (holidayDates.has(dStr)) continue; // Holiday
+        if (recordedDays.has(dStr)) continue; // Already marked/attended
+
+        absentDocsToInsert.push({
+          employee: emp._id,
+          date: new Date(`${dStr}T00:00:00.000Z`),
+          status: "Absent",
+          hoursWorked: 0,
+          checkIn: "",
+          checkOut: "",
+          remarks: "Absent: Did not check in",
+        });
+      }
+
+      if (absentDocsToInsert.length > 0) {
+        try {
+          await Attendance.insertMany(absentDocsToInsert, { ordered: false });
+        } catch (insertErr) {
+          // ignore duplicate key errors if inserted concurrently
+        }
+      }
+    }
+  } catch (err) {
+    console.error("resolvePastAbsents error:", err);
   }
 };
 
@@ -223,9 +354,12 @@ const deleteAttendance = async (id) => {
 
 // Get monthly report for one employee
 const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
-  await resolveForgottenCheckouts({ employee: employeeId });
   const m = parseInt(month) || new Date().getMonth() + 1;
   const y = parseInt(year)  || new Date().getFullYear();
+
+  await resolveForgottenCheckouts({ employee: employeeId });
+  await syncApprovedLeaves({ employee: employeeId, month: m, year: y });
+  await resolvePastAbsents({ employee: employeeId, month: m, year: y });
 
   const records = await Attendance.find({
     employee: employeeId,
@@ -240,9 +374,12 @@ const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
 
 // ─── All-employees monthly attendance report (admin) ─────────────────────────
 const getMonthlyReport = async ({ month, year, department }) => {
-  await resolveForgottenCheckouts();
   const m = parseInt(month) || new Date().getMonth() + 1;
   const y = parseInt(year)  || new Date().getFullYear();
+
+  await resolveForgottenCheckouts();
+  await syncApprovedLeaves({ month: m, year: y });
+  await resolvePastAbsents({ month: m, year: y });
 
   const employeeFilter = { status: "Active" };
   if (department && department !== "All") employeeFilter.department = department;
@@ -312,4 +449,6 @@ module.exports = {
   getEmployeeMonthlyReport,
   getMonthlyReport,
   resolveForgottenCheckouts,
+  resolvePastAbsents,
+  syncApprovedLeaves,
 };

@@ -6,7 +6,7 @@ const Leave = require("../../models/Leave");
 const CompanySetting = require("../../models/CompanySetting");
 const wfhService = require("../wfhService");
 const { calculateHours, buildDateRangeForDay, calculateDistance } = require("../../utils/attendanceHelpers");
-const { formatTime12, resolveCheckInStatus, HALF_DAY_HOURS } = require("../../utils/attendanceTime");
+const { formatTime12, resolveCheckInStatus, determineAttendanceStatus, HALF_DAY_HOURS } = require("../../utils/attendanceTime");
 const { resolveForgottenCheckouts } = require("./attendanceService");
 
 const getUserEmployee = async (userId) => {
@@ -210,8 +210,8 @@ const employeeCheckOut = async (userId, coords, workUpdate) => {
     record.checkOutLocation = { lat: coords.latitude, lng: coords.longitude };
   }
 
-  if (["Present", "Late", "Half Day"].includes(record.status)) {
-    record.status = hoursWorked > 0 && hoursWorked < HALF_DAY_HOURS ? "Half Day" : record.status;
+  if (record.status !== "On Leave") {
+    record.status = determineAttendanceStatus(record.checkIn, hoursWorked);
   }
 
   // Ensure workMode is correctly set on checkout record too
