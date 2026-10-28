@@ -12,6 +12,7 @@ const Quotation = require("../models/Quotation");
 const Invoice = require("../models/Invoice");
 const CompanySetting = require("../models/CompanySetting");
 const wfhService = require("./wfhService");
+const { resolveForgottenCheckouts } = require("./attendance/attendanceService");
 const {
   createAttendanceSummary,
   createGradeDistribution,
@@ -177,6 +178,8 @@ const getEmployeeDashboardStats = async (userId) => {
   todayStart.setHours(0, 0, 0, 0);
   const todayEnd = new Date(todayStart);
   todayEnd.setDate(todayEnd.getDate() + 1);
+
+  await resolveForgottenCheckouts({ employee: employee._id });
 
   const [attendanceRecords, todayAttendance, latestPayroll, latestPerformance, latestTracking, companySettings, todayWFH] = await Promise.all([
     Attendance.find({ employee: employee._id, date: { $gte: monthStart, $lte: monthEnd } }).sort({ date: -1 }),

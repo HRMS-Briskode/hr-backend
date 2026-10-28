@@ -7,6 +7,7 @@ const CompanySetting = require("../../models/CompanySetting");
 const wfhService = require("../wfhService");
 const { calculateHours, buildDateRangeForDay, calculateDistance } = require("../../utils/attendanceHelpers");
 const { formatTime12, resolveCheckInStatus, HALF_DAY_HOURS } = require("../../utils/attendanceTime");
+const { resolveForgottenCheckouts } = require("./attendanceService");
 
 const getUserEmployee = async (userId) => {
   const user = await User.findById(userId).populate("employee");
@@ -45,6 +46,7 @@ const getUserEmployee = async (userId) => {
 
 const employeeCheckIn = async (userId, coords) => {
   const employee = await getUserEmployee(userId);
+  await resolveForgottenCheckouts({ employee: employee._id });
   const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const isSunday = new Date(`${todayStr}T12:00:00Z`).getUTCDay() === 0;
 

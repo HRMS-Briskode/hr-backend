@@ -3,6 +3,7 @@
 const Employee = require("../../models/Employee");
 const Attendance = require("../../models/Attendance");
 const { getMonthRange, summarizeAttendance } = require("../../utils/payrollHelpers");
+const { resolveForgottenCheckouts } = require("../attendance/attendanceService");
 
 const withStatus = (message, statusCode) => {
   const error = new Error(message);
@@ -24,6 +25,7 @@ const getEmployeeOrThrow = async (employeeId) => {
 };
 
 const getAttendanceSummary = async (employeeId, month, year) => {
+  await resolveForgottenCheckouts({ employee: employeeId });
   const { startDate, endDate } = getMonthRange(month, year);
   const attendanceRecords = await Attendance.find({
     employee: employeeId,

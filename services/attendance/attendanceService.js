@@ -11,7 +11,38 @@ const {
 } = require("../../utils/attendanceHelpers");
 const { normalizeTime12 } = require("../../utils/attendanceTime");
 
+// Automatically mark past attendance records as "Absent" if employee forgot to check out
+const resolveForgottenCheckouts = async (additionalFilter = {}) => {
+  try {
+    const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const startOfToday = new Date(`${todayStr}T00:00:00.000Z`);
+
+    await Attendance.updateMany(
+      {
+        date: { $lt: startOfToday },
+        checkIn: { $nin: ["", null] },
+        $or: [
+          { checkOut: { $in: ["", null] } },
+          { checkOut: { $exists: false } },
+        ],
+        status: { $nin: ["Absent", "On Leave"] },
+        ...additionalFilter,
+      },
+      {
+        $set: {
+          status: "Absent",
+          hoursWorked: 0,
+          remarks: "Absent: Did not check out",
+        },
+      }
+    );
+  } catch (err) {
+    console.error("resolveForgottenCheckouts error:", err);
+  }
+};
+
 const getAttendance = async ({ date, employeeId, month, year }) => {
+  await resolveForgottenCheckouts();
   const filter = {};
 
   if (date)          filter.date     = buildDateRangeForDay(date);
@@ -26,6 +57,7 @@ const getAttendance = async ({ date, employeeId, month, year }) => {
 
 // Get today's attendance summary for the admin dashboard
 const getTodaySummary = async () => {
+  await resolveForgottenCheckouts();
   const todayRange = buildDateRangeForDay(new Date().toISOString().split("T")[0]);
 
   const dateFilter = { date: todayRange };
@@ -191,6 +223,7 @@ const deleteAttendance = async (id) => {
 
 // Get monthly report for one employee
 const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
+  await resolveForgottenCheckouts({ employee: employeeId });
   const m = parseInt(month) || new Date().getMonth() + 1;
   const y = parseInt(year)  || new Date().getFullYear();
 
@@ -207,6 +240,7 @@ const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
 
 // ─── All-employees monthly attendance report (admin) ─────────────────────────
 const getMonthlyReport = async ({ month, year, department }) => {
+  await resolveForgottenCheckouts();
   const m = parseInt(month) || new Date().getMonth() + 1;
   const y = parseInt(year)  || new Date().getFullYear();
 
@@ -277,4 +311,5 @@ module.exports = {
   deleteAttendance,
   getEmployeeMonthlyReport,
   getMonthlyReport,
+  resolveForgottenCheckouts,
 };

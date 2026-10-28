@@ -73,5 +73,16 @@ app.listen(PORT, () => {
   connectDB().then(async () => {
     const seedSuperAdmin = require("./seed/superadminSeed");
     await seedSuperAdmin();
+
+    try {
+      const { resolveForgottenCheckouts } = require("./services/attendance/attendanceService");
+      await resolveForgottenCheckouts();
+      // Periodically check and mark past forgotten checkouts as absent (every 30 mins)
+      setInterval(() => {
+        resolveForgottenCheckouts();
+      }, 30 * 60 * 1000);
+    } catch (schedErr) {
+      console.error("Failed to run resolveForgottenCheckouts scheduler:", schedErr);
+    }
   });
 });
