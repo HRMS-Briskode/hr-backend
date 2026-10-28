@@ -20,7 +20,7 @@ const updateCompanySettings = async (req, res) => {
       settings = new CompanySetting();
     }
 
-    const { name, address, gstin, state, stateCode, contact, email, bank, logo, signature, latitude, longitude } = req.body;
+    const { name, address, gstin, state, stateCode, contact, email, bank, logo, signature, latitude, longitude, globalWFH } = req.body;
 
     if (name) settings.name = name;
     if (address) settings.address = address;
@@ -34,6 +34,7 @@ const updateCompanySettings = async (req, res) => {
     if (signature !== undefined) settings.signature = signature;
     if (latitude !== undefined) settings.latitude = Number(latitude);
     if (longitude !== undefined) settings.longitude = Number(longitude);
+    if (globalWFH !== undefined) settings.globalWFH = Boolean(globalWFH);
 
     await settings.save();
     return sendSuccess(res, settings, "Company settings updated successfully");

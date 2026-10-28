@@ -8,12 +8,12 @@ const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 router.get("/", protect, wfhController.getWFHRequests);
 router.get("/stats", protect, wfhController.getWFHStats);
 
-// ─── Employee only ─────────────────────────────────────────────
-router.get("/today", protect, authorizeRoles("employee"), wfhController.getTodayWFH);
+// ─── Employee only (and admin/hr for self attendance) ──────────
+router.get("/today", protect, authorizeRoles("employee", "admin", "hr"), wfhController.getTodayWFH);
 router.post("/", protect, authorizeRoles("employee"), wfhController.applyWFH);
 router.delete("/:id", protect, authorizeRoles("employee"), wfhController.cancelWFH);
 
-// ─── Admin only ────────────────────────────────────────────────
-router.put("/:id", protect, authorizeRoles("admin"), wfhController.updateWFHStatus);
+// ─── Admin + HR ────────────────────────────────────────────────
+router.put("/:id", protect, authorizeRoles("admin", "hr"), wfhController.updateWFHStatus);
 
 module.exports = router;

@@ -1,6 +1,7 @@
 // @ts-nocheck
 const wfhService = require("../../services/wfhService");
 const User = require("../../models/User");
+const CompanySetting = require("../../models/CompanySetting");
 
 const resolveCode = (err, fallback = 500) => err?.statusCode || fallback;
 
@@ -63,8 +64,10 @@ exports.getTodayWFH = async (req, res) => {
   try {
     const user = await User.findById(req.user._id).populate("employee");
     const employeeId = user?.employee?._id?.toString() || user?.employee?.toString();
-    const wfh = await wfhService.getTodayWFH(employeeId);
-    return res.json({ success: true, data: wfh || null, isWFHDay: !!wfh });
+    const companySettings = await CompanySetting.findOne();
+    const isGlobalWFH = !!companySettings?.globalWFH;
+    const wfh = !isGlobalWFH ? await wfhService.getTodayWFH(employeeId) : null;
+    return res.json({ success: true, data: wfh || null, isWFHDay: isGlobalWFH || !!wfh, isGlobalWFH });
   } catch (err) {
     console.error("getTodayWFH error:", err);
     return res.status(resolveCode(err)).json({ success: false, message: err.message });

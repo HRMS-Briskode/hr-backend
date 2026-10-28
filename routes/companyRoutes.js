@@ -5,6 +5,6 @@ const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 
 router.route("/")
   .get(protect, getCompanySettings)
-  .put(protect, authorizeRoles("admin"), updateCompanySettings);
+  .put(protect, authorizeRoles("admin", "hr"), updateCompanySettings);
 
 module.exports = router;

@@ -84,9 +84,11 @@ const employeeCheckIn = async (userId, coords) => {
     throw err;
   }
 
-  // ── Check if today is an approved WFH day ──────────────────
-  const wfhRecord = await wfhService.getTodayWFH(employee._id, todayStr);
-  const isWFHDay = !!wfhRecord;
+  // ── Check if today is an approved WFH day or global WFH is enabled ──
+  const companySettings = await CompanySetting.findOne();
+  const isGlobalWFH = !!companySettings?.globalWFH;
+  const wfhRecord = !isGlobalWFH ? await wfhService.getTodayWFH(employee._id, todayStr) : null;
+  const isWFHDay = isGlobalWFH || !!wfhRecord;
 
   if (!isWFHDay) {
     // ── Geofencing radius validation (office check-in only) ──
@@ -96,7 +98,6 @@ const employeeCheckIn = async (userId, coords) => {
       throw err;
     }
 
-    const companySettings = await CompanySetting.findOne();
     if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
       const allowedRadius = Number(companySettings.radius) || 50;
       const distance = calculateDistance(
@@ -169,8 +170,10 @@ const employeeCheckOut = async (userId, coords, workUpdate) => {
     throw err;
   }
 
-  // ── Check if this was a WFH day (either stored on record or live check) ──
-  const isWFHDay = record.workMode === "WFH" || !!(await wfhService.getTodayWFH(employee._id, todayStr));
+  // ── Check if this was a WFH day (stored on record, global WFH, or live check) ──
+  const companySettings = await CompanySetting.findOne();
+  const isGlobalWFH = !!companySettings?.globalWFH;
+  const isWFHDay = isGlobalWFH || record.workMode === "WFH" || !!(await wfhService.getTodayWFH(employee._id, todayStr));
 
   if (!isWFHDay) {
     // ── Geofencing radius validation (office check-out only) ──
@@ -180,7 +183,6 @@ const employeeCheckOut = async (userId, coords, workUpdate) => {
       throw err;
     }
 
-    const companySettings = await CompanySetting.findOne();
     if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
       const allowedRadius = Number(companySettings.radius) || 50;
       const distance = calculateDistance(

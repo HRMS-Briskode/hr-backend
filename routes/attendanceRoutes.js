@@ -6,8 +6,11 @@ const {
     markBulkAttendance, updateAttendance, deleteAttendance,
     getEmployeeMonthlyReport, getMonthlyReport,
 } = require("../controllers/admin/attendanceController");
-const { checkIn, checkOut } = require("../controllers/employee/attendanceController");
+const { checkIn, checkOut, getGlobalWFH, toggleGlobalWFH } = require("../controllers/employee/attendanceController");
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
+
+router.get("/global-wfh", protect, getGlobalWFH);
+router.put("/global-wfh", protect, authorizeRoles("admin", "hr"), toggleGlobalWFH);
 
 router.get("/today/summary", protect, authorizeRoles("admin", "hr"), getTodaySummary);
 router.get("/monthly-report", protect, authorizeRoles("admin", "hr"), getMonthlyReport);

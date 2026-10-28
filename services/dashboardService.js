@@ -10,6 +10,8 @@ const Leave = require("../models/Leave");
 const Client = require("../models/Client");
 const Quotation = require("../models/Quotation");
 const Invoice = require("../models/Invoice");
+const CompanySetting = require("../models/CompanySetting");
+const wfhService = require("./wfhService");
 const {
   createAttendanceSummary,
   createGradeDistribution,
@@ -176,7 +178,7 @@ const getEmployeeDashboardStats = async (userId) => {
   const todayEnd = new Date(todayStart);
   todayEnd.setDate(todayEnd.getDate() + 1);
 
-  const [attendanceRecords, todayAttendance, latestPayroll, latestPerformance, latestTracking] = await Promise.all([
+  const [attendanceRecords, todayAttendance, latestPayroll, latestPerformance, latestTracking, companySettings, todayWFH] = await Promise.all([
     Attendance.find({ employee: employee._id, date: { $gte: monthStart, $lte: monthEnd } }).sort({ date: -1 }),
     Attendance.findOne({ employee: employee._id, date: { $gte: todayStart, $lt: todayEnd } }).sort({ date: -1 }),
     Payroll.findOne({ employee: employee._id }).sort({ year: -1, month: -1, createdAt: -1 }),
@@ -184,7 +186,12 @@ const getEmployeeDashboardStats = async (userId) => {
     employee.isFieldAgent
       ? Tracking.findOne({ agent: employee._id }).sort({ date: -1, createdAt: -1 })
       : Promise.resolve(null),
+    CompanySetting.findOne(),
+    wfhService.getTodayWFH(employee._id),
   ]);
+
+  const isGlobalWFH = Boolean(companySettings?.globalWFH);
+  const isWFH = isGlobalWFH || Boolean(todayWFH) || todayAttendance?.workMode === "WFH";
 
   const { summary, attendanceRate } = createEmployeeAttendanceSummary(attendanceRecords);
 
@@ -195,6 +202,11 @@ const getEmployeeDashboardStats = async (userId) => {
       attendanceRate,
       today: todayAttendance,
       recent: attendanceRecords.slice(0, 5),
+    },
+    wfh: {
+      isGlobalWFH,
+      isTodayWFH: Boolean(todayWFH),
+      isWFH,
     },
     payroll: latestPayroll,
     performance: latestPerformance,
