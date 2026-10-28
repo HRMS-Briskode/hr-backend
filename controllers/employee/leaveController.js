@@ -43,7 +43,32 @@ exports.getLeaveStats = async (req, res) => {
 // Create a new leave request
 exports.createLeave = async (req, res) => {
   try {
-    const newLeave = await leaveService.createLeave(req.body);
+    let origin = req.headers.origin;
+    if (!origin && req.headers.referer) {
+      try {
+        origin = new URL(req.headers.referer).origin;
+      } catch (_) {}
+    }
+
+    const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
+    const host = req.get("host");
+
+    const detectedServerUrl = host ? `${protocol}://${host}` : null;
+    const serverUrl =
+      process.env.SERVER_URL && !process.env.SERVER_URL.includes("localhost")
+        ? process.env.SERVER_URL
+        : host && !host.includes("localhost")
+        ? detectedServerUrl
+        : process.env.SERVER_URL || detectedServerUrl || "http://localhost:8000";
+
+    const clientUrl =
+      process.env.CLIENT_URL && !process.env.CLIENT_URL.includes("localhost")
+        ? process.env.CLIENT_URL
+        : origin && !origin.includes("localhost")
+        ? origin
+        : process.env.CLIENT_URL || origin || "http://localhost:5174";
+
+    const newLeave = await leaveService.createLeave(req.body, { serverUrl, clientUrl });
 
     return res.status(201).json({
       success: true,
@@ -52,7 +77,11 @@ exports.createLeave = async (req, res) => {
     });
   } catch (error) {
     console.error("Error creating leave:", error);
-    return res.status(resolveStatusCode(error, 500)).json({ success: false, message: "Failed to create leave request", error: error.message });
+    return res.status(resolveStatusCode(error, 500)).json({
+      success: false,
+      message: error.message || "Failed to create leave request",
+      error: error.message,
+    });
   }
 };
 
@@ -74,7 +103,26 @@ exports.getRecentLeaves = async (req, res) => {
 // Update a leave request (approve/reject/cancel)
 exports.updateLeave = async (req, res) => {
   try {
-    const leave = await leaveService.updateLeave(req.params.leaveId, req.body, req.user?._id || null);
+    let origin = req.headers.origin;
+    if (!origin && req.headers.referer) {
+      try {
+        origin = new URL(req.headers.referer).origin;
+      } catch (_) {}
+    }
+
+    const clientUrl =
+      process.env.CLIENT_URL && !process.env.CLIENT_URL.includes("localhost")
+        ? process.env.CLIENT_URL
+        : origin && !origin.includes("localhost")
+        ? origin
+        : process.env.CLIENT_URL || origin || "http://localhost:5174";
+
+    const leave = await leaveService.updateLeave(
+      req.params.leaveId,
+      req.body,
+      req.user?._id || null,
+      { clientUrl }
+    );
 
     return res.json({
       success: true,

@@ -118,23 +118,22 @@ const getAdminAndHrEmails = async () => {
     console.error("Error fetching company setting emails:", err);
   }
 
-  try {
-    const users = await User.find({ role: { $in: ["admin", "hr"] }, isActive: { $ne: false } }).select("email").lean();
-    users.forEach((u) => {
-      if (u.email) recipients.add(u.email.trim().toLowerCase());
-    });
-  } catch (err) {
-    console.error("Error fetching admin/hr users:", err);
+  if (process.env.EMAIL_USER) {
+    recipients.add(process.env.EMAIL_USER.trim().toLowerCase());
   }
 
-  if (recipients.size === 0 && process.env.EMAIL_USER) {
-    recipients.add(process.env.EMAIL_USER.trim().toLowerCase());
+  if (recipients.size === 0) {
+    recipients.add("hr@briskodetechnology.com");
+    recipients.add("briskodetechnology@gmail.com");
   }
 
   return Array.from(recipients);
 };
 
-const createLeave = async ({ employee, leaveType, startDate, endDate, numberOfDays, reason }) => {
+const createLeave = async (
+  { employee, leaveType, startDate, endDate, numberOfDays, reason },
+  context = {}
+) => {
   const start = new Date(startDate);
   const end = new Date(endDate);
 
@@ -177,8 +176,8 @@ const createLeave = async ({ employee, leaveType, startDate, endDate, numberOfDa
         process.env.JWT_SECRET || "hrflow_super_secret_key_2026",
         { expiresIn: "7d" }
       );
-      const SERVER_URL = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 8000}`;
-      const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5174";
+      const SERVER_URL = context.serverUrl || process.env.SERVER_URL ;
+      const CLIENT_URL = context.clientUrl || process.env.CLIENT_URL;
       const approveUrl = `${SERVER_URL}/api/leaves/action?token=${encodeURIComponent(token)}&decision=Approved`;
       const rejectUrl = `${SERVER_URL}/api/leaves/action?token=${encodeURIComponent(token)}&decision=Rejected`;
       const portalUrl = `${CLIENT_URL}/leaves`;
@@ -211,7 +210,7 @@ const getRecentLeaves = async (employeeId) => {
     .limit(5);
 };
 
-const updateLeave = async (leaveId, { status, managerNotes }, approvedBy) => {
+const updateLeave = async (leaveId, { status, managerNotes }, approvedBy, context = {}) => {
   if (!ALLOWED_UPDATE_STATUSES.includes(status)) {
     throw withStatus("Invalid status", 400);
   }
@@ -254,10 +253,10 @@ const updateLeave = async (leaveId, { status, managerNotes }, approvedBy) => {
       (async () => {
         try {
           const company = await CompanySetting.findOne().lean();
-          const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5174";
+          const CLIENT_URL = context.clientUrl || process.env.CLIENT_URL || "http://localhost:5174";
           await sendLeaveDecisionEmail({
             recipient: leave.employee.email,
-            employeeName: `${leave.employee.firstName || ""} ${leave.employee.lastName || ""}`.trim(),
+            employeeName: `${leave.employee?.firstName || ""} ${leave.employee?.lastName || ""}`.trim(),
             leave,
             decision: status,
             managerNotes: leave.managerNotes || managerNotes || "",

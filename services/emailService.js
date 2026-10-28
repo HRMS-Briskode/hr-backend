@@ -280,12 +280,12 @@ const sendLeaveApplicationEmail = async ({
                   <tr>
                     <td style="padding-right: 12px;">
                       <a href="${approveUrl}" style="display: inline-block; background-color: #16a34a; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 28px; border-radius: 8px; letter-spacing: 0.2px;">
-                        &check; Approve
+                        ✓ Approve
                       </a>
                     </td>
                     <td>
                       <a href="${rejectUrl}" style="display: inline-block; background-color: #dc2626; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 28px; border-radius: 8px; letter-spacing: 0.2px;">
-                        &times; Reject
+                        ✕ Reject
                       </a>
                     </td>
                   </tr>
@@ -373,7 +373,7 @@ const sendLeaveDecisionEmail = async ({
                   </td>
                   <td align="right" style="vertical-align: middle;">
                     <span style="display: inline-block; padding: 4px 12px; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; border-radius: 6px; font-size: 12px; font-weight: 700; color: ${badgeText}; letter-spacing: 0.3px;">
-                      ${isApproved ? "&check; Approved" : "&times; Rejected"}
+                      ${isApproved ? "✓ Approved" : "✕ Rejected"}
                     </span>
                   </td>
                 </tr>
