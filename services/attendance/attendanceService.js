@@ -456,7 +456,7 @@ const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
   const records = await Attendance.find({
     employee: employeeId,
     date:     buildDateRangeForMonth(m, y),
-  }).sort({ date: 1 });
+  }).sort({ date: -1 });
 
   return {
     records,
