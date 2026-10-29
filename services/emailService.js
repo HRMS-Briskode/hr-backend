@@ -468,6 +468,305 @@ const sendLeaveDecisionEmail = async ({
   return transporter.sendMail(mailOptions);
 };
 
+const sendWFHApplicationEmail = async ({
+  recipients,
+  employee,
+  wfh,
+  approveUrl,
+  rejectUrl,
+  portalUrl,
+  companyName = "Briskode Technology",
+}) => {
+  if (!recipients || recipients.length === 0) return null;
+
+  const empName = `${employee?.firstName || ""} ${employee?.lastName || ""}`.trim() || "An employee";
+  const empId = employee?.employeeId || "—";
+  const department = employee?.department || "—";
+  const designation = employee?.designation || "—";
+  const startDateStr = new Date(wfh.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const endDateStr = new Date(wfh.endDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const numberOfDays = wfh.numberOfDays || 1;
+  const reason = wfh.reason || "Not specified";
+
+  const mailOptions = {
+    from: `"${companyName} HRMS" <${process.env.EMAIL_USER}>`,
+    to: recipients,
+    subject: `[WFH Request] ${empName} — Work From Home (${numberOfDays} Day${numberOfDays > 1 ? "s" : ""})`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="margin: 0; padding: 24px 12px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+        <table align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);">
+          
+          <!-- Top Accent Bar -->
+          <tr>
+            <td style="height: 4px; background-color: #3b82f6;"></td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td style="padding: 24px 32px 20px; border-bottom: 1px solid #edf2f7;">
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="left" style="vertical-align: middle;">
+                    <span style="font-size: 16px; font-weight: 700; color: #0f172a; letter-spacing: -0.2px;">${companyName}</span>
+                  </td>
+                  <td align="right" style="vertical-align: middle;">
+                    <span style="display: inline-block; padding: 3px 9px; background-color: #eff6ff; border: 1px solid #dbeafe; border-radius: 6px; font-size: 11px; font-weight: 600; color: #1d4ed8; letter-spacing: 0.3px;">🏠 WFH Request</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td style="padding: 32px 32px 24px;">
+              <h1 style="margin: 0 0 6px 0; font-size: 20px; font-weight: 700; color: #0f172a; line-height: 1.35; letter-spacing: -0.3px;">
+                New Work From Home Application
+              </h1>
+              <p style="margin: 0 0 24px 0; font-size: 14px; color: #64748b; line-height: 1.5;">
+                <strong>${empName}</strong> has requested permission to Work From Home.
+              </p>
+
+              <!-- Details Card -->
+              <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 24px;">
+                <tr>
+                  <td style="padding: 16px 20px; border-bottom: 1px solid #edf2f7;">
+                    <span style="font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Employee</span>
+                    <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px;">${empName} <span style="font-weight: 500; color: #64748b;">(${empId})</span></div>
+                    <div style="font-size: 12px; color: #475569; margin-top: 1px;">${designation} &bull; ${department}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 16px 20px; border-bottom: 1px solid #edf2f7;">
+                    <table width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td width="50%" style="vertical-align: top;">
+                          <span style="font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Request Type</span>
+                          <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px;">Work From Home</div>
+                        </td>
+                        <td width="50%" style="vertical-align: top;">
+                          <span style="font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Duration</span>
+                          <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px;">${numberOfDays} Day${numberOfDays > 1 ? "s" : ""}</div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 16px 20px; border-bottom: 1px solid #edf2f7;">
+                    <span style="font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Dates</span>
+                    <div style="font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px;">${startDateStr} &mdash; ${endDateStr}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 16px 20px;">
+                    <span style="font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Reason</span>
+                    <div style="font-size: 14px; color: #334155; margin-top: 4px; line-height: 1.6;">${reason}</div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- 1-Click Action Buttons -->
+              <div style="margin: 28px 0 16px 0; text-align: center;">
+                <p style="margin: 0 0 16px 0; font-size: 13px; font-weight: 600; color: #475569;">
+                  Quick 1-Click Response:
+                </p>
+                <table align="center" cellpadding="0" cellspacing="0" style="margin: 0 auto;">
+                  <tr>
+                    <td style="padding-right: 12px;">
+                      <a href="${approveUrl}" style="display: inline-block; background-color: #16a34a; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 28px; border-radius: 8px; letter-spacing: 0.2px;">
+                        ✓ Approve
+                      </a>
+                    </td>
+                    <td>
+                      <a href="${rejectUrl}" style="display: inline-block; background-color: #dc2626; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 28px; border-radius: 8px; letter-spacing: 0.2px;">
+                        ✕ Reject
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+
+              <!-- Secondary Portal Link -->
+              <div style="text-align: center; margin-top: 20px;">
+                <a href="${portalUrl}" style="font-size: 12px; color: #64748b; text-decoration: underline;">
+                  Or view full request in HRMS portal &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #fafbfc; padding: 20px 32px; border-top: 1px solid #edf2f7; text-align: left;">
+              <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.6;">
+                You received this notice because you are designated as an Admin/HR for <strong>${companyName}</strong>.
+              </p>
+              <p style="margin: 4px 0 0 0; font-size: 11px; color: #94a3b8;">
+                HR Management System &bull; WFH Workflow
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </body>
+      </html>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
+const sendWFHDecisionEmail = async ({
+  recipient,
+  employeeName,
+  wfh,
+  decision, // "Approved" | "Rejected"
+  managerNotes = "",
+  portalUrl,
+  companyName = "Briskode Technology",
+}) => {
+  if (!recipient) return null;
+
+  const isApproved = decision === "Approved";
+  const accentColor = isApproved ? "#16a34a" : "#dc2626";
+  const badgeBg = isApproved ? "#f0fdf4" : "#fef2f2";
+  const badgeBorder = isApproved ? "#bbf7d0" : "#fecaca";
+  const badgeText = isApproved ? "#15803d" : "#b91c1c";
+
+  const startDateStr = new Date(wfh.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const endDateStr = new Date(wfh.endDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const numberOfDays = wfh.numberOfDays || 1;
+
+  const mailOptions = {
+    from: `"${companyName} HRMS" <${process.env.EMAIL_USER}>`,
+    to: recipient,
+    subject: `[WFH ${decision}] Your Work From Home Request`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="margin: 0; padding: 24px 12px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+        <table align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);">
+          
+          <!-- Top Accent Bar -->
+          <tr>
+            <td style="height: 4px; background-color: ${accentColor};"></td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td style="padding: 24px 32px 20px; border-bottom: 1px solid #edf2f7;">
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="left" style="vertical-align: middle;">
+                    <span style="font-size: 16px; font-weight: 700; color: #0f172a; letter-spacing: -0.2px;">${companyName}</span>
+                  </td>
+                  <td align="right" style="vertical-align: middle;">
+                    <span style="display: inline-block; padding: 3px 10px; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; border-radius: 6px; font-size: 12px; font-weight: 700; color: ${badgeText}; text-transform: uppercase; letter-spacing: 0.4px;">
+                      ${decision}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td style="padding: 32px 32px 28px;">
+              <h1 style="margin: 0 0 8px 0; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.3px;">
+                WFH Request ${decision}
+              </h1>
+              <p style="margin: 0 0 24px 0; font-size: 14px; color: #64748b; line-height: 1.5;">
+                Hello <strong>${employeeName || "there"}</strong>, your Work From Home application has been reviewed and marked as <strong>${decision.toLowerCase()}</strong>.
+              </p>
+
+              <!-- Details Summary Card -->
+              <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 24px;">
+                <tr>
+                  <td style="padding: 14px 20px; border-bottom: 1px solid #edf2f7;">
+                    <table width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td width="50%" style="vertical-align: top;">
+                          <span style="font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Type</span>
+                          <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px;">Work From Home (WFH)</div>
+                        </td>
+                        <td width="50%" style="vertical-align: top;">
+                          <span style="font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Duration</span>
+                          <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px;">${numberOfDays} Day${numberOfDays > 1 ? "s" : ""}</div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 14px 20px; border-bottom: 1px solid #edf2f7;">
+                    <span style="font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Requested Dates</span>
+                    <div style="font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px;">${startDateStr} &mdash; ${endDateStr}</div>
+                  </td>
+                </tr>
+                ${
+                  managerNotes
+                    ? `<tr>
+                        <td style="padding: 14px 20px;">
+                          <span style="font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Admin / HR Remarks</span>
+                          <div style="font-size: 14px; color: #334155; margin-top: 4px; line-height: 1.5;">${managerNotes}</div>
+                        </td>
+                      </tr>`
+                    : ""
+                }
+              </table>
+
+              ${
+                isApproved
+                  ? `<div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px 18px; margin-bottom: 24px;">
+                      <p style="margin: 0; font-size: 13px; color: #15803d; line-height: 1.5;">
+                        <strong>Note:</strong> You can check in remotely from home during these approved dates without office geofence restrictions.
+                      </p>
+                    </div>`
+                  : ""
+              }
+
+              <!-- View in Portal Button -->
+              <div style="margin-top: 28px;">
+                <a href="${portalUrl}" style="display: inline-block; background-color: #0f172a; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; padding: 11px 24px; border-radius: 8px; letter-spacing: 0.2px;">
+                  View WFH Status in Portal &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #fafbfc; padding: 20px 32px; border-top: 1px solid #edf2f7; text-align: left;">
+              <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.6;">
+                You received this email because you applied for Work From Home at <strong>${companyName}</strong>.
+              </p>
+              <p style="margin: 4px 0 0 0; font-size: 11px; color: #94a3b8;">
+                HR Management System &bull; Confidential
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </body>
+      </html>
+    `,
+  };
+
+  return transporter.sendMail(mailOptions);
+};
+
 module.exports = {
   sendQuotationEmail,
   sendInvoiceEmail,
@@ -475,4 +774,7 @@ module.exports = {
   sendNewsFeedEmail,
   sendLeaveApplicationEmail,
   sendLeaveDecisionEmail,
+  sendWFHApplicationEmail,
+  sendWFHDecisionEmail,
 };
+

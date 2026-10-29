@@ -53,20 +53,14 @@ exports.createLeave = async (req, res) => {
     const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
     const host = req.get("host");
 
-    const detectedServerUrl = host ? `${protocol}://${host}` : null;
     const serverUrl =
-      process.env.SERVER_URL && !process.env.SERVER_URL.includes("localhost")
-        ? process.env.SERVER_URL
-        : host && !host.includes("localhost")
-        ? detectedServerUrl
-        : process.env.SERVER_URL || detectedServerUrl || "http://localhost:8000";
+      process.env.SERVER_URL ||
+      (host ? `${protocol}://${host}` : "http://localhost:8000");
 
     const clientUrl =
-      process.env.CLIENT_URL && !process.env.CLIENT_URL.includes("localhost")
-        ? process.env.CLIENT_URL
-        : origin && !origin.includes("localhost")
-        ? origin
-        : process.env.CLIENT_URL || origin || "http://localhost:5174";
+      process.env.CLIENT_URL ||
+      origin ||
+      "http://localhost:5173";
 
     const newLeave = await leaveService.createLeave(req.body, { serverUrl, clientUrl });
 
@@ -111,11 +105,9 @@ exports.updateLeave = async (req, res) => {
     }
 
     const clientUrl =
-      process.env.CLIENT_URL && !process.env.CLIENT_URL.includes("localhost")
-        ? process.env.CLIENT_URL
-        : origin && !origin.includes("localhost")
-        ? origin
-        : process.env.CLIENT_URL || origin || "http://localhost:5174";
+      process.env.CLIENT_URL ||
+      origin ||
+      "http://localhost:5173";
 
     const leave = await leaveService.updateLeave(
       req.params.leaveId,
@@ -153,7 +145,7 @@ exports.deleteLeave = async (req, res) => {
 // 1-Click Leave Action from Email (Approve / Reject)
 exports.handleEmailLeaveAction = async (req, res) => {
   const { token, decision } = req.query;
-  const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5174";
+  const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 
   let companyName = "Briskode Technology";
   try {

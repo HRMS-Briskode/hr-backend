@@ -12,9 +12,15 @@ dotenv.config();
 
 const app = express();
 
+const allowedOrigins = ["http://localhost:5173", "http://localhost:5174", "http://localhost:3000"];
+if (process.env.CLIENT_URL && !allowedOrigins.includes(process.env.CLIENT_URL)) {
+  allowedOrigins.push(process.env.CLIENT_URL);
+}
+
 // Middleware
 app.use(cors({
-  origin: [ "http://localhost:5173", "http://localhost:5174", "http://localhost:3000"],
+  origin: allowedOrigins,
+  credentials: true,
 }));
 app.use(loggingMiddleware);
 

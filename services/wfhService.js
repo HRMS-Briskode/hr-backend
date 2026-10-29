@@ -1,13 +1,37 @@
-// @ts-nocheck
-
+const jwt = require("jsonwebtoken");
 const WFHRequest = require("../models/WFHRequest");
 const User = require("../models/User");
+const CompanySetting = require("../models/CompanySetting");
 const notificationService = require("./notificationService");
+const { sendWFHApplicationEmail, sendWFHDecisionEmail } = require("./emailService");
 
 const withStatus = (message, statusCode) => {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
+};
+
+// ─── Resolve Admin & HR Emails ───────────────────────────────
+const getAdminAndHrEmails = async () => {
+  const recipients = new Set();
+  try {
+    const company = await CompanySetting.findOne().lean();
+    if (company?.hrEmail) recipients.add(company.hrEmail.trim().toLowerCase());
+    if (company?.email) recipients.add(company.email.trim().toLowerCase());
+  } catch (err) {
+    console.error("Error fetching company setting emails for WFH:", err);
+  }
+
+  if (process.env.EMAIL_USER) {
+    recipients.add(process.env.EMAIL_USER.trim().toLowerCase());
+  }
+
+  if (recipients.size === 0) {
+    recipients.add("hr@briskodetechnology.com");
+    recipients.add("briskodetechnology@gmail.com");
+  }
+
+  return Array.from(recipients);
 };
 
 // ─── Build date range for a given day in IST ─────────────────
@@ -22,7 +46,10 @@ const dayRange = (date = new Date()) => {
 };
 
 // ─── Apply for WFH ────────────────────────────────────────────
-const applyWFH = async ({ employee, startDate, endDate, numberOfDays, reason }) => {
+const applyWFH = async (
+  { employee, startDate, endDate, numberOfDays, reason },
+  context = {}
+) => {
   const start = new Date(startDate);
   const end = new Date(endDate);
   end.setUTCHours(23, 59, 59, 999);
@@ -47,7 +74,7 @@ const applyWFH = async ({ employee, startDate, endDate, numberOfDays, reason }) 
     status: "Pending",
   });
 
-  await wfh.populate("employee", "firstName lastName designation");
+  await wfh.populate("employee", "firstName lastName email employeeId department designation");
   const empName = `${wfh.employee?.firstName || ""} ${wfh.employee?.lastName || ""}`.trim();
 
   await notificationService.createNotification({
@@ -57,6 +84,39 @@ const applyWFH = async ({ employee, startDate, endDate, numberOfDays, reason }) 
     type: "wfh_request",
     link: "/wfh",
   });
+
+  // Asynchronously send 1-click review email to Admin & HR
+  (async () => {
+    try {
+      const token = jwt.sign(
+        { wfhId: wfh._id.toString(), type: "wfh_email_action" },
+        process.env.JWT_SECRET || "hrflow_super_secret_key_2026",
+        { expiresIn: "7d" }
+      );
+      const SERVER_URL = process.env.SERVER_URL || context.serverUrl;
+      const CLIENT_URL = process.env.CLIENT_URL || context.clientUrl;
+      const approveUrl = `${SERVER_URL}/api/wfh/action?token=${encodeURIComponent(token)}&decision=Approved`;
+      const rejectUrl = `${SERVER_URL}/api/wfh/action?token=${encodeURIComponent(token)}&decision=Rejected`;
+      const portalUrl = `${CLIENT_URL}/dashboard`;
+
+      const [adminHrEmails, company] = await Promise.all([
+        getAdminAndHrEmails(),
+        CompanySetting.findOne().lean(),
+      ]);
+
+      await sendWFHApplicationEmail({
+        recipients: adminHrEmails,
+        employee: wfh.employee,
+        wfh,
+        approveUrl,
+        rejectUrl,
+        portalUrl,
+        companyName: company?.name || process.env.COMPANY_NAME || "Briskode Technology",
+      });
+    } catch (emailErr) {
+      console.error("Failed to send WFH notification email to Admin/HR:", emailErr);
+    }
+  })();
 
   return wfh;
 };
@@ -109,7 +169,7 @@ const getTodayWFH = async (employeeId, date = new Date()) => {
 };
 
 // ─── Admin: Approve / Reject ───────────────────────────────────
-const updateWFHStatus = async (wfhId, { status, managerNotes }, approvedBy) => {
+const updateWFHStatus = async (wfhId, { status, managerNotes }, approvedBy, context = {}) => {
   const ALLOWED = ["Approved", "Rejected", "Cancelled"];
   if (!ALLOWED.includes(status)) throw withStatus("Invalid status", 400);
 
@@ -117,7 +177,7 @@ const updateWFHStatus = async (wfhId, { status, managerNotes }, approvedBy) => {
     wfhId,
     { status, managerNotes: managerNotes || "", approvedBy: approvedBy || null },
     { new: true }
-  ).populate("employee", "firstName lastName email designation");
+  ).populate("employee", "firstName lastName email employeeId department designation");
 
   if (!wfh) throw withStatus("WFH request not found", 404);
 
@@ -132,6 +192,27 @@ const updateWFHStatus = async (wfhId, { status, managerNotes }, approvedBy) => {
         type: "wfh_status",
         link: "/wfh",
       });
+    }
+
+    // Send decision email to employee
+    if (wfh.employee?.email) {
+      (async () => {
+        try {
+          const company = await CompanySetting.findOne().lean();
+          const CLIENT_URL = process.env.CLIENT_URL || context.clientUrl || "http://localhost:5173";
+          await sendWFHDecisionEmail({
+            recipient: wfh.employee.email,
+            employeeName: `${wfh.employee?.firstName || ""} ${wfh.employee?.lastName || ""}`.trim(),
+            wfh,
+            decision: status,
+            managerNotes: wfh.managerNotes || managerNotes || "",
+            portalUrl: `${CLIENT_URL}/dashboard`,
+            companyName: company?.name || process.env.COMPANY_NAME || "Briskode Technology",
+          });
+        } catch (decisionEmailErr) {
+          console.error("Failed to send WFH decision email to employee:", decisionEmailErr);
+        }
+      })();
     }
   }
 

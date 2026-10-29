@@ -87,9 +87,7 @@ exports.createAnnouncement = async (req, res) => {
                                 origin = new URL(req.headers.referer).origin;
                             } catch (_) {}
                         }
-                        const clientUrl = (process.env.CLIENT_URL && !process.env.CLIENT_URL.includes("localhost"))
-                            ? process.env.CLIENT_URL
-                            : (origin && !origin.includes("localhost") ? origin : (process.env.CLIENT_URL || origin || "http://localhost:5174"));
+                        const clientUrl = process.env.CLIENT_URL || origin ;
 
                         await sendNewsFeedEmail({
                             recipients: emails,

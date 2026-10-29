@@ -4,6 +4,9 @@ const router = express.Router();
 const wfhController = require("../controllers/employee/wfhController");
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 
+// ─── 1-Click Email Action (Public with JWT token verification) ───
+router.get("/action", wfhController.handleEmailWFHAction);
+
 // ─── Employee + Admin ──────────────────────────────────────────
 router.get("/", protect, wfhController.getWFHRequests);
 router.get("/stats", protect, wfhController.getWFHStats);

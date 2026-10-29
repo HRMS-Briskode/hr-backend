@@ -176,8 +176,8 @@ const createLeave = async (
         process.env.JWT_SECRET || "hrflow_super_secret_key_2026",
         { expiresIn: "7d" }
       );
-      const SERVER_URL = context.serverUrl || process.env.SERVER_URL ;
-      const CLIENT_URL = context.clientUrl || process.env.CLIENT_URL;
+      const SERVER_URL = process.env.SERVER_URL || context.serverUrl;
+      const CLIENT_URL = process.env.CLIENT_URL || context.clientUrl;
       const approveUrl = `${SERVER_URL}/api/leaves/action?token=${encodeURIComponent(token)}&decision=Approved`;
       const rejectUrl = `${SERVER_URL}/api/leaves/action?token=${encodeURIComponent(token)}&decision=Rejected`;
       const portalUrl = `${CLIENT_URL}/leaves`;
@@ -253,7 +253,7 @@ const updateLeave = async (leaveId, { status, managerNotes }, approvedBy, contex
       (async () => {
         try {
           const company = await CompanySetting.findOne().lean();
-          const CLIENT_URL = context.clientUrl || process.env.CLIENT_URL || "http://localhost:5174";
+          const CLIENT_URL = process.env.CLIENT_URL || context.clientUrl || "http://localhost:5173";
           await sendLeaveDecisionEmail({
             recipient: leave.employee.email,
             employeeName: `${leave.employee?.firstName || ""} ${leave.employee?.lastName || ""}`.trim(),
