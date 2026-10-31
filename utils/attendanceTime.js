@@ -41,12 +41,12 @@ const resolveCheckInStatus = (checkIn) => {
   const checkInMinutes = toMinutes(checkIn);
   const shiftStartMinutes = toMinutes(SHIFT_START);
   if (checkInMinutes === null || shiftStartMinutes === null) return "Present";
-  
+
   // After 1:00 PM (13:00 -> 780 minutes) is Half Day
   if (checkInMinutes >= 780) {
     return "Half Day";
   }
-  
+
   return checkInMinutes > shiftStartMinutes + LATE_GRACE_MINUTES ? "Late" : "Present";
 };
 
@@ -82,7 +82,6 @@ const canCheckIn = (checkIn) => {
 const determineAttendanceStatus = (checkIn, hoursWorked) => {
   const hours = Number(hoursWorked) || 0;
   if (hours <= 0) return "Absent";
-  if (hours < HALF_DAY_MIN_HOURS) return "Absent";
   if (hours < FULL_DAY_MIN_HOURS) return "Half Day";
 
   const checkInMinutes = toMinutes(checkIn);

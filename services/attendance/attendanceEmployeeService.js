@@ -129,6 +129,9 @@ const employeeCheckIn = async (userId, coords) => {
     record.status = status;
     record.location = locationData;
     record.workMode = isWFHDay ? "WFH" : "Office";
+    if (record.remarks && record.remarks.toLowerCase().includes("absent")) {
+      record.remarks = "";
+    }
     await record.save();
   } else {
     record = await Attendance.create({

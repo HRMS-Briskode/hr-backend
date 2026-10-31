@@ -1,9 +1,9 @@
 // @ts-nocheck
 
 const Attendance = require("../../models/Attendance");
-const Employee   = require("../../models/Employee");
-const Leave      = require("../../models/Leave");
-const Holiday    = require("../../models/Holiday");
+const Employee = require("../../models/Employee");
+const Leave = require("../../models/Leave");
+const Holiday = require("../../models/Holiday");
 const {
   calculateHours,
   buildDateRangeForDay,
@@ -254,6 +254,15 @@ const getAttendance = async ({ date, employeeId, month, year }) => {
   }
   if (employeeId) filter.employee = employeeId;
 
+  // Clean up any stale pre-filled "Absent" remarks for records that have checked in or are not absent
+  await Attendance.updateMany(
+    {
+      $or: [{ checkIn: { $nin: ["", null] } }, { status: { $ne: "Absent" } }],
+      remarks: { $regex: /absent/i },
+    },
+    { $set: { remarks: "" } }
+  );
+
   const records = await Attendance.find(filter)
     .populate("employee", "firstName lastName employeeId department designation avatar")
     .sort({ date: -1 });
@@ -284,11 +293,11 @@ const getTodaySummary = async () => {
   const dateFilter = { date: todayRange };
 
   const [present, absent, onLeave, halfDay, late, totalEmployees] = await Promise.all([
-    Attendance.countDocuments({ ...dateFilter, status: "Present"  }),
-    Attendance.countDocuments({ ...dateFilter, status: "Absent"   }),
+    Attendance.countDocuments({ ...dateFilter, status: "Present" }),
+    Attendance.countDocuments({ ...dateFilter, status: "Absent" }),
     Attendance.countDocuments({ ...dateFilter, status: "On Leave" }),
     Attendance.countDocuments({ ...dateFilter, status: "Half Day" }),
-    Attendance.countDocuments({ ...dateFilter, status: "Late"     }),
+    Attendance.countDocuments({ ...dateFilter, status: "Late" }),
     Employee.countDocuments({ status: "Active" }),
   ]);
 
@@ -329,13 +338,13 @@ const markAttendance = async (body) => {
 
   const record = await Attendance.create({
     employee,
-    date:        new Date(date),
+    date: new Date(date),
     status,
-    checkIn:     normCheckIn,
-    checkOut:    normCheckOut,
+    checkIn: normCheckIn,
+    checkOut: normCheckOut,
     hoursWorked: normCheckIn && normCheckOut ? calculateHours(normCheckIn, normCheckOut) : 0,
-    leaveType:   leaveType  || "",
-    remarks:     remarks    || "",
+    leaveType: leaveType || "",
+    remarks: remarks || "",
   });
 
   await record.populate("employee", "firstName lastName employeeId department");
@@ -354,7 +363,7 @@ const markBulkAttendance = async ({ date, records }) => {
 
   // Find employees already marked for this date
   const existing = await Attendance.find({
-    date:     dateRange,
+    date: dateRange,
     employee: { $in: records.map((r) => r.employee) },
   }).select("employee");
 
@@ -367,14 +376,14 @@ const markBulkAttendance = async ({ date, records }) => {
       const normCheckIn = normalizeTime12(r.checkIn);
       const normCheckOut = normalizeTime12(r.checkOut);
       return {
-        employee:    r.employee,
-        date:        new Date(date),
-        status:      r.status    || "Present",
-        checkIn:     normCheckIn,
-        checkOut:    normCheckOut,
+        employee: r.employee,
+        date: new Date(date),
+        status: r.status || "Present",
+        checkIn: normCheckIn,
+        checkOut: normCheckOut,
         hoursWorked: normCheckIn && normCheckOut ? calculateHours(normCheckIn, normCheckOut) : 0,
-        leaveType:   r.leaveType || "",
-        remarks:     r.remarks   || "",
+        leaveType: r.leaveType || "",
+        remarks: r.remarks || "",
       };
     });
 
@@ -385,7 +394,7 @@ const markBulkAttendance = async ({ date, records }) => {
     };
   }
 
-  const result  = await Attendance.insertMany(newRecords);
+  const result = await Attendance.insertMany(newRecords);
   const skipped = records.length - newRecords.length;
 
   return {
@@ -447,7 +456,7 @@ const deleteAttendance = async (id) => {
 // Get monthly report for one employee
 const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
   const m = parseInt(month) || new Date().getMonth() + 1;
-  const y = parseInt(year)  || new Date().getFullYear();
+  const y = parseInt(year) || new Date().getFullYear();
 
   await resolveForgottenCheckouts({ employee: employeeId });
   await syncApprovedLeaves({ employee: employeeId, month: m, year: y });
@@ -455,7 +464,7 @@ const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
 
   const records = await Attendance.find({
     employee: employeeId,
-    date:     buildDateRangeForMonth(m, y),
+    date: buildDateRangeForMonth(m, y),
   }).sort({ date: -1 });
 
   return {
@@ -467,7 +476,7 @@ const getEmployeeMonthlyReport = async (employeeId, { month, year }) => {
 // ─── All-employees monthly attendance report (admin) ─────────────────────────
 const getMonthlyReport = async ({ month, year, department }) => {
   const m = parseInt(month) || new Date().getMonth() + 1;
-  const y = parseInt(year)  || new Date().getFullYear();
+  const y = parseInt(year) || new Date().getFullYear();
 
   await resolveForgottenCheckouts();
   await syncApprovedLeaves({ month: m, year: y });
@@ -479,14 +488,14 @@ const getMonthlyReport = async ({ month, year, department }) => {
   const employees = await Employee.find(employeeFilter)
     .select("firstName lastName employeeId department designation avatar");
 
-  const dateRange   = buildDateRangeForMonth(m, y);
+  const dateRange = buildDateRangeForMonth(m, y);
   const workingDays = calculateWorkingDays(m, y);
 
   // Single DB query for all attendance records in the month
   const employeeIds = employees.map((e) => e._id);
-  const allRecords  = await Attendance.find({
+  const allRecords = await Attendance.find({
     employee: { $in: employeeIds },
-    date:     dateRange,
+    date: dateRange,
   }).sort({ date: 1 });
 
   // Group records by employee id
@@ -501,13 +510,13 @@ const getMonthlyReport = async ({ month, year, department }) => {
   // Build per-employee entries
   const report = employees.map((emp) => {
     const empRecords = recordsByEmployee[emp._id.toString()] || [];
-    const summary    = summariseRecords(empRecords);
-    const rate       = workingDays > 0
+    const summary = summariseRecords(empRecords);
+    const rate = workingDays > 0
       ? ((summary.present / workingDays) * 100).toFixed(1)
       : "0.0";
     return {
       employee: emp,
-      summary:  { ...summary, workingDays, attendanceRate: rate },
+      summary: { ...summary, workingDays, attendanceRate: rate },
       dailyRecords: empRecords,
     };
   });
@@ -520,12 +529,12 @@ const getMonthlyReport = async ({ month, year, department }) => {
     avgAttendanceRate: totalEmployees > 0
       ? (report.reduce((s, r) => s + parseFloat(r.summary.attendanceRate), 0) / totalEmployees).toFixed(1)
       : "0.0",
-    totalPresent:  report.reduce((s, r) => s + r.summary.present,  0),
-    totalAbsent:   report.reduce((s, r) => s + r.summary.absent,   0),
-    totalLate:     report.reduce((s, r) => s + r.summary.late,     0),
-    totalOnLeave:  report.reduce((s, r) => s + r.summary.onLeave,  0),
-    totalHalfDay:  report.reduce((s, r) => s + r.summary.halfDay,  0),
-    totalHours:    report.reduce((s, r) => s + r.summary.totalHours, 0).toFixed(1),
+    totalPresent: report.reduce((s, r) => s + r.summary.present, 0),
+    totalAbsent: report.reduce((s, r) => s + r.summary.absent, 0),
+    totalLate: report.reduce((s, r) => s + r.summary.late, 0),
+    totalOnLeave: report.reduce((s, r) => s + r.summary.onLeave, 0),
+    totalHalfDay: report.reduce((s, r) => s + r.summary.halfDay, 0),
+    totalHours: report.reduce((s, r) => s + r.summary.totalHours, 0).toFixed(1),
   };
 
   return { month: m, year: y, orgSummary, report };
