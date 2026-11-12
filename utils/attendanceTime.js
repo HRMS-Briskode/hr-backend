@@ -3,9 +3,9 @@
 const SHIFT_START = "10:00 AM";
 const SHIFT_END = "5:30 PM";
 const LATE_GRACE_MINUTES = 30;
-const HALF_DAY_MIN_HOURS = 4;
-const FULL_DAY_MIN_HOURS = 6.5;
-const HALF_DAY_HOURS = 4; // backward compatibility
+const HALF_DAY_MIN_HOURS = 1;
+const FULL_DAY_MIN_HOURS = 3;
+const HALF_DAY_HOURS = 1; // backward compatibility
 
 const toMinutes = (timeStr) => {
   if (!timeStr) return null;
@@ -81,10 +81,14 @@ const canCheckIn = (checkIn) => {
 
 const determineAttendanceStatus = (checkIn, hoursWorked) => {
   const hours = Number(hoursWorked) || 0;
-  if (hours <= 0) return "Absent";
+  if (hours < HALF_DAY_MIN_HOURS) return "Absent";
   if (hours < FULL_DAY_MIN_HOURS) return "Half Day";
 
   const checkInMinutes = toMinutes(checkIn);
+  if (checkInMinutes !== null && checkInMinutes >= 780) {
+    return "Half Day";
+  }
+
   const shiftStartMinutes = toMinutes(SHIFT_START);
   if (checkInMinutes && shiftStartMinutes && checkInMinutes > shiftStartMinutes + LATE_GRACE_MINUTES) {
     return "Late";
