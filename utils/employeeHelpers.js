@@ -47,6 +47,7 @@ const buildCreateEmployeeData = (payload, normalizedEmail) => {
     panNumber,
     pfNumber,
     pfUAN,
+    biometricId,
   } = payload;
 
   const cleanData = {
@@ -64,6 +65,7 @@ const buildCreateEmployeeData = (payload, normalizedEmail) => {
     salary,
     role,
     aadharNumber,
+    biometricId: biometricId && String(biometricId).trim() ? String(biometricId).trim() : null,
     bankInfo: {
       bankName,
       accountNumber,

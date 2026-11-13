@@ -86,6 +86,20 @@ const attendanceSchema = new mongoose.Schema(
             enum: ["Office", "WFH"],
             default: "Office",
         },
+
+        // ─── Punch Source ─────────────────────────────────────────
+        punchSource: {
+            type: String,
+            enum: ["Biometric", "Manual", "WFH", "Admin"],
+            default: "Manual",
+        },
+
+        biometricRaw: {
+            transactionId: { type: String, default: null },
+            deviceCode: { type: String, default: null },
+            inTime: { type: Date, default: null },
+            outTime: { type: Date, default: null },
+        },
     },
     {
         timestamps: true, // auto adds createdAt and updatedAt

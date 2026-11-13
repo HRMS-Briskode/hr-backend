@@ -1,4 +1,5 @@
 const attendanceService = require("../../services/attendance/attendanceService");
+const biometricService = require("../../services/biometricService");
 const { sendSuccess, sendError, sendBadRequest } = require("../../utils/responseHandler");
 
 const getMonthlyReport = async (req, res) => {
@@ -81,6 +82,38 @@ const getEmployeeMonthlyReport = async (req, res) => {
   }
 };
 
+const triggerBiometricSync = async (req, res) => {
+  // The cloud vendor API (NTtime/OnTime) is not activated.
+  // Punches come in via the Windows bridge posting to /biometric-punch.
+  // This endpoint now returns the latest biometric attendance records for the requested date.
+  try {
+    const { startDate, endDate } = req.body || {};
+    const date = startDate || endDate || new Date().toISOString().slice(0, 10);
+    const records = await require("../../services/attendance/attendanceService")
+      .getAttendance({ date });
+    const biometricCount = Array.isArray(records)
+      ? records.filter(r => r.punchSource === "Biometric").length
+      : 0;
+    return sendSuccess(
+      res,
+      { synced: biometricCount, records },
+      `Found ${biometricCount} biometric record(s) for ${date}. Punches are pushed automatically by the Windows bridge.`
+    );
+  } catch (error) {
+    return sendError(res, error.message, error.statusCode || 500, error.message);
+  }
+};
+
+const receiveBiometricPunches = async (req, res) => {
+  try {
+    const punches = Array.isArray(req.body) ? req.body : req.body?.punches || [];
+    const result = await biometricService.processRawPunches(punches);
+    return sendSuccess(res, result, "Raw punches processed successfully");
+  } catch (error) {
+    return sendError(res, error.message, error.statusCode || 500, error.message);
+  }
+};
+
 module.exports = {
   getAttendance,
   getTodaySummary,
@@ -90,4 +123,6 @@ module.exports = {
   deleteAttendance,
   getEmployeeMonthlyReport,
   getMonthlyReport,
+  triggerBiometricSync,
+  receiveBiometricPunches,
 };

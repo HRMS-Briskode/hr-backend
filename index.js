@@ -90,5 +90,27 @@ app.listen(PORT, () => {
     } catch (schedErr) {
       console.error("Failed to run resolveForgottenCheckouts scheduler:", schedErr);
     }
+
+    try {
+      const CompanySetting = require("./models/CompanySetting");
+      const { syncBiometricAttendance } = require("./services/biometricService");
+
+      const runBiometricSyncIfEnabled = async () => {
+        try {
+          const company = await CompanySetting.findOne().lean();
+          if (company?.biometricEnabled && company?.biometricApiUrl) {
+            await syncBiometricAttendance();
+          }
+        } catch (bioErr) {
+          console.error("Biometric background sync error:", bioErr.message);
+        }
+      };
+
+      runBiometricSyncIfEnabled();
+      // Periodically sync biometric punches (every 15 mins)
+      setInterval(runBiometricSyncIfEnabled, 15 * 60 * 1000);
+    } catch (bioSchedErr) {
+      console.error("Failed to initialize biometric sync scheduler:", bioSchedErr);
+    }
   });
 });

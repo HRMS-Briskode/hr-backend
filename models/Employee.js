@@ -48,6 +48,13 @@ const employeeSchema = new mongoose.Schema(
             type: String,
             unique: true,        // e.g. EMP001, EMP002
         },
+        biometricId: {
+            type: String,        // Maps to machine EMP_ID e.g. "2"
+            unique: true,
+            sparse: true,
+            trim: true,
+            default: null,
+        },
         department: {
             type: String,
             required: [true, "Department is required"],
@@ -137,6 +144,9 @@ const employeeSchema = new mongoose.Schema(
 // ─── Auto-generate Employee ID before saving ───────────────────
 // Finds the highest existing EMP### number and increments it
 employeeSchema.pre("save", async function () {
+    if (this.biometricId === "" || this.biometricId === undefined) {
+        this.biometricId = null;
+    }
     if (!this.employeeId) {
         const lastEmployee = await mongoose.model("Employee")
             .findOne({}, { employeeId: 1 })

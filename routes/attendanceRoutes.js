@@ -4,7 +4,8 @@ const router = express.Router();
 const {
     getAttendance, getTodaySummary, markAttendance,
     markBulkAttendance, updateAttendance, deleteAttendance,
-    getEmployeeMonthlyReport, getMonthlyReport,
+    getEmployeeMonthlyReport, getMonthlyReport, triggerBiometricSync,
+    receiveBiometricPunches,
 } = require("../controllers/admin/attendanceController");
 const { checkIn, checkOut, getGlobalWFH, toggleGlobalWFH } = require("../controllers/employee/attendanceController");
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
@@ -13,6 +14,8 @@ router.get("/global-wfh", protect, getGlobalWFH);
 router.put("/global-wfh", protect, authorizeRoles("admin", "hr"), toggleGlobalWFH);
 
 router.get("/today/summary", protect, authorizeRoles("admin", "hr"), getTodaySummary);
+router.post("/biometric-sync", protect, authorizeRoles("admin", "hr"), triggerBiometricSync);
+router.post("/biometric-punch", receiveBiometricPunches);
 router.get("/monthly-report", protect, authorizeRoles("admin", "hr"), getMonthlyReport);
 router.get("/report/:employeeId", protect, authorizeRoles("admin", "hr", "employee"), getEmployeeMonthlyReport);
 router.post("/check-in", protect, authorizeRoles("employee", "admin", "hr"), checkIn);

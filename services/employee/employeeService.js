@@ -48,6 +48,14 @@ const createEmployee = async (payload) => {
   }
 
   const cleanData = buildCreateEmployeeData(payload, normalizedEmail);
+
+  if (cleanData.biometricId) {
+    const existingBio = await Employee.findOne({ biometricId: cleanData.biometricId });
+    if (existingBio) {
+      throw withStatus(`Biometric ID "${cleanData.biometricId}" is already assigned to ${existingBio.firstName} ${existingBio.lastName}`, 400);
+    }
+  }
+
   const employee = await Employee.create(cleanData);
 
   let loginCreated = false;
@@ -95,6 +103,20 @@ const updateEmployee = async (id, payload) => {
 
     if (emailTaken) {
       throw withStatus("This email is already used by another employee", 400);
+    }
+  }
+
+  if (normalizedPayload.biometricId !== undefined) {
+    const trimmed = String(normalizedPayload.biometricId || "").trim();
+    normalizedPayload.biometricId = trimmed || null;
+    if (normalizedPayload.biometricId) {
+      const bioTaken = await Employee.findOne({
+        biometricId: normalizedPayload.biometricId,
+        _id: { $ne: id },
+      });
+      if (bioTaken) {
+        throw withStatus(`Biometric ID "${normalizedPayload.biometricId}" is already assigned to ${bioTaken.firstName} ${bioTaken.lastName}`, 400);
+      }
     }
   }
 

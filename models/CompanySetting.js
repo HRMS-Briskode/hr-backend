@@ -22,6 +22,10 @@ const companySettingSchema = new mongoose.Schema(
     latitude: { type: Number, default: 20.296059 },
     longitude: { type: Number, default: 85.824539 },
     globalWFH: { type: Boolean, default: false },
+    biometricApiUrl: { type: String, default: "" },
+    biometricApiKey: { type: String, default: "" },
+    biometricEnabled: { type: Boolean, default: false },
+    biometricSyncInterval: { type: Number, default: 15 },
   },
   { timestamps: true }
 );
