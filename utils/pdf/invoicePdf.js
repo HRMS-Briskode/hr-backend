@@ -9,8 +9,8 @@ const generateInvoicePDF = (invoice, companyInfo) => {
   const logoData = (companyInfo && companyInfo.logo) ? companyInfo.logo : logoBase64;
   const signatureData = (companyInfo && companyInfo.signature) ? companyInfo.signature : signatureBase64;
   const subtotal = invoice.subtotal !== undefined ? invoice.subtotal : items.reduce((s, i) => s + (i.quantity || 0) * (i.price || 0), 0);
-  const tax = invoice.tax || Math.round(subtotal * 0.18);
-  const discount = invoice.discount || 0;
+  const tax = Number(invoice.tax) || 0;
+  const discount = Number(invoice.discount) || 0;
   const grandTotal = subtotal + tax - discount;
 
   const invoiceDate = invoice.createdAt ? new Date(invoice.createdAt).toLocaleDateString("en-IN") : new Date().toLocaleDateString("en-IN");
@@ -238,8 +238,10 @@ const generateInvoicePDF = (invoice, companyInfo) => {
   // Right side - tax summary
   const taxLines = [
     { label: "Taxable Amount", value: `Rs. ${subtotal.toLocaleString("en-IN")}` },
-    { label: "GST 18%", value: `Rs. ${tax.toLocaleString("en-IN")}` },
   ];
+  if (tax > 0) {
+    taxLines.push({ label: "GST / Tax", value: `Rs. ${tax.toLocaleString("en-IN")}` });
+  }
   if (discount > 0) {
     taxLines.push({ label: "Discount", value: `-Rs. ${discount.toLocaleString("en-IN")}` });
   }
