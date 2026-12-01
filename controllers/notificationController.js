@@ -1,7 +1,8 @@
 // @ts-nocheck
 
 const notificationService = require("../services/notificationService");
-const { sendSuccess, sendError, sendNotFound } = require("../utils/responseHandler");
+const pushNotificationService = require("../services/pushNotificationService");
+const { sendSuccess, sendError, sendNotFound, sendBadRequest } = require("../utils/responseHandler");
 
 const getNotifications = async (req, res) => {
   try {
@@ -33,8 +34,48 @@ const markAllRead = async (req, res) => {
   }
 };
 
+const registerDevice = async (req, res) => {
+  try {
+    const { token, platform } = req.body || {};
+    if (!token) {
+      return sendBadRequest(res, "Expo push token is required");
+    }
+
+    const result = await pushNotificationService.registerUserDeviceToken(req.user._id, {
+      token,
+      platform,
+    });
+
+    return sendSuccess(res, { registered: true, platform: result.platform }, "Device registered for push notifications");
+  } catch (error) {
+    if (error.statusCode === 400) {
+      return sendBadRequest(res, error.message);
+    }
+    return sendError(res, error.message || "Failed to register device", error.statusCode || 500, error.message);
+  }
+};
+
+const unregisterDevice = async (req, res) => {
+  try {
+    const token = req.body?.token || req.query?.token;
+    if (!token) {
+      return sendBadRequest(res, "Expo push token is required");
+    }
+
+    await pushNotificationService.unregisterUserDeviceToken(req.user._id, token);
+    return sendSuccess(res, { unregistered: true }, "Device unregistered from push notifications");
+  } catch (error) {
+    if (error.statusCode === 400) {
+      return sendBadRequest(res, error.message);
+    }
+    return sendError(res, error.message || "Failed to unregister device", error.statusCode || 500, error.message);
+  }
+};
+
 module.exports = {
   getNotifications,
   markRead,
   markAllRead,
+  registerDevice,
+  unregisterDevice,
 };

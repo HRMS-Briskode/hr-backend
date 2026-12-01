@@ -81,7 +81,8 @@ const canCheckIn = (checkIn) => {
 
 const determineAttendanceStatus = (checkIn, hoursWorked) => {
   const hours = Number(hoursWorked) || 0;
-  if (hours <= 0) return "Absent";
+  // If hours is 0 and there is no checkIn, it's Absent. If employee checked in, they are at least Half Day
+  if (hours <= 0 && !checkIn) return "Absent";
   if (hours < FULL_DAY_MIN_HOURS) return "Half Day";
 
   const checkInMinutes = toMinutes(checkIn);

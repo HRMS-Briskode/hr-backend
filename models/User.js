@@ -51,6 +51,28 @@ const userSchema = new mongoose.Schema(
         lastLogin: {
             type: Date,
         },
+        pushTokens: {
+            type: [
+                {
+                    token: {
+                        type: String,
+                        required: true,
+                        trim: true,
+                    },
+                    platform: {
+                        type: String,
+                        enum: ["android", "ios", "web"],
+                        default: "android",
+                    },
+                    createdAt: {
+                        type: Date,
+                        default: Date.now,
+                    },
+                },
+            ],
+            default: [],
+            select: false,
+        },
     },
     {
         timestamps: true,

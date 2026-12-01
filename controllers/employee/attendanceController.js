@@ -1,12 +1,34 @@
 // @ts-nocheck
 
 const attendanceEmployeeService = require("../../services/attendance/attendanceEmployeeService");
+const pushNotificationService = require("../../services/pushNotificationService");
 const { sendSuccess, sendError, sendBadRequest } = require("../../utils/responseHandler");
 
 const checkIn = async (req, res) => {
   try {
     const { latitude, longitude } = req.body || {};
     const record = await attendanceEmployeeService.employeeCheckIn(req.user?._id, { latitude, longitude });
+
+    // Dispatch mobile push notification asynchronously to Admin/HR without modifying web notifications
+    try {
+      const empName =
+        `${record?.employee?.firstName || ""} ${record?.employee?.lastName || ""}`.trim() ||
+        req.user?.name ||
+        "An employee";
+      pushNotificationService
+        .sendPushNotificationToUsers({
+          recipientRole: "admin",
+          excludeUserId: req.user?._id,
+          title: "Employee Check-In",
+          message: `${empName} checked in at ${record?.checkIn || "now"} (${record?.workMode || "Office"}).`,
+          type: "attendance_checkin",
+          link: "/attendance",
+        })
+        .catch((err) => console.error("[PushNotification] Check-in push error:", err.message));
+    } catch (pushErr) {
+      console.error("[PushNotification] Check-in push schedule error:", pushErr.message);
+    }
+
     return sendSuccess(res, record, "Checked in successfully", 201);
   } catch (error) {
     if (error.statusCode === 400) {
@@ -20,6 +42,27 @@ const checkOut = async (req, res) => {
   try {
     const { latitude, longitude, workUpdate } = req.body || {};
     const record = await attendanceEmployeeService.employeeCheckOut(req.user?._id, { latitude, longitude }, workUpdate);
+
+    // Dispatch mobile push notification asynchronously to Admin/HR without modifying web notifications
+    try {
+      const empName =
+        `${record?.employee?.firstName || ""} ${record?.employee?.lastName || ""}`.trim() ||
+        req.user?.name ||
+        "An employee";
+      pushNotificationService
+        .sendPushNotificationToUsers({
+          recipientRole: "admin",
+          excludeUserId: req.user?._id,
+          title: "Employee Check-Out",
+          message: `${empName} checked out at ${record?.checkOut || "now"} (${record?.hoursWorked || 0}h worked).`,
+          type: "attendance_checkout",
+          link: "/attendance",
+        })
+        .catch((err) => console.error("[PushNotification] Check-out push error:", err.message));
+    } catch (pushErr) {
+      console.error("[PushNotification] Check-out push schedule error:", pushErr.message);
+    }
+
     return sendSuccess(res, record, "Checked out successfully");
   } catch (error) {
     if (error.statusCode === 400) {

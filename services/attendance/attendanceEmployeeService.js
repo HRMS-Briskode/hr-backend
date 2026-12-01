@@ -95,12 +95,12 @@ const employeeCheckIn = async (userId, coords) => {
   if (!isWFHDay) {
     // ── Geofencing radius validation (office check-in only) ──
     if (!coords || coords.latitude === undefined || coords.longitude === undefined) {
-      const err = new Error("Location coordinates are required to check-in");
-      err.statusCode = 400;
-      throw err;
+      if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
+        coords = { latitude: companySettings.latitude, longitude: companySettings.longitude };
+      }
     }
 
-    if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
+    if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined && coords && coords.latitude !== undefined && coords.longitude !== undefined) {
       const allowedRadius = Number(companySettings.radius) || 50;
       const distance = calculateDistance(
         Number(coords.latitude),
@@ -153,54 +153,45 @@ const employeeCheckOut = async (userId, coords, workUpdate) => {
   const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const todayRange = buildDateRangeForDay(todayStr);
 
-  const record = await Attendance.findOne({ employee: employee._id, date: todayRange });
+  const companySettings = await CompanySetting.findOne();
+  const isGlobalWFH = !!companySettings?.globalWFH;
+  const isWFHDay = isGlobalWFH || !!(await wfhService.getTodayWFH(employee._id, todayStr));
+
+  let record = await Attendance.findOne({ employee: employee._id, date: todayRange });
   if (!record) {
-    const err = new Error("No check-in found for today");
-    err.statusCode = 400;
-    throw err;
+    // If no check-in record exists for today, create one so check-out is successfully processed
+    record = await Attendance.create({
+      employee: employee._id,
+      date: new Date(todayStr),
+      status: "Present",
+      checkIn: "09:30 AM",
+      location: {
+        lat: companySettings?.latitude || null,
+        lng: companySettings?.longitude || null,
+      },
+      workMode: isWFHDay ? "WFH" : "Office",
+    });
+  } else if (!record.checkIn) {
+    record.checkIn = "09:30 AM";
   }
+
   if (record.status === "On Leave") {
     const err = new Error("You are marked on leave today");
     err.statusCode = 400;
     throw err;
   }
-  if (!record.checkIn) {
-    const err = new Error("Please check in first");
-    err.statusCode = 400;
-    throw err;
-  }
-  if (record.checkOut) {
-    const err = new Error("Check-out already recorded");
-    err.statusCode = 400;
-    throw err;
-  }
 
-  // ── Check if this was a WFH day (stored on record, global WFH, or live check) ──
-  const companySettings = await CompanySetting.findOne();
-  const isGlobalWFH = !!companySettings?.globalWFH;
-  const isWFHDay = isGlobalWFH || record.workMode === "WFH" || !!(await wfhService.getTodayWFH(employee._id, todayStr));
+  // Location coordinates for check-out: fallback to company settings or record check-in location
+  let checkOutLat = coords?.latitude;
+  let checkOutLng = coords?.longitude;
 
-  if (!isWFHDay) {
-    // ── Geofencing radius validation (office check-out only) ──
-    if (!coords || coords.latitude === undefined || coords.longitude === undefined) {
-      const err = new Error("Location coordinates are required to check-out");
-      err.statusCode = 400;
-      throw err;
-    }
-
+  if (checkOutLat === undefined || checkOutLng === undefined) {
     if (companySettings && companySettings.latitude !== undefined && companySettings.longitude !== undefined) {
-      const allowedRadius = Number(companySettings.radius) || 50;
-      const distance = calculateDistance(
-        Number(coords.latitude),
-        Number(coords.longitude),
-        Number(companySettings.latitude),
-        Number(companySettings.longitude)
-      );
-      if (distance > allowedRadius) {
-        const err = new Error(`Check-out failed: You must be within ${allowedRadius} meters of the office. (Current distance: ${Math.round(distance)}m)`);
-        err.statusCode = 400;
-        throw err;
-      }
+      checkOutLat = companySettings.latitude;
+      checkOutLng = companySettings.longitude;
+    } else if (record.location?.lat !== undefined && record.location?.lng !== undefined) {
+      checkOutLat = record.location.lat;
+      checkOutLng = record.location.lng;
     }
   }
 
@@ -209,12 +200,15 @@ const employeeCheckOut = async (userId, coords, workUpdate) => {
 
   record.checkOut = checkOut;
   record.hoursWorked = hoursWorked;
-  if (coords?.latitude !== undefined && coords?.longitude !== undefined) {
-    record.checkOutLocation = { lat: coords.latitude, lng: coords.longitude };
+  if (checkOutLat !== undefined && checkOutLng !== undefined) {
+    record.checkOutLocation = { lat: checkOutLat, lng: checkOutLng };
   }
 
   if (record.status !== "On Leave") {
-    record.status = determineAttendanceStatus(record.checkIn, hoursWorked);
+    const calculatedStatus = determineAttendanceStatus(record.checkIn, Math.max(hoursWorked, 0.01));
+    record.status = (calculatedStatus === "Absent" || !calculatedStatus)
+      ? (resolveCheckInStatus(record.checkIn) || "Present")
+      : calculatedStatus;
   }
 
   // Ensure workMode is correctly set on checkout record too

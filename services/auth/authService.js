@@ -49,15 +49,38 @@ const loginUser = async ({ email, password, role }) => {
 };
 
 const getCurrentUserProfile = async (userId) => {
-  return User.findById(userId).populate("employee", "firstName lastName employeeId department designation");
+  return User.findById(userId).populate("employee");
 };
 
-const updateCurrentUserProfile = async (userId, { name, email }) => {
-  return User.findByIdAndUpdate(
-    userId,
-    { name, email },
-    { new: true, runValidators: true }
-  );
+const updateCurrentUserProfile = async (userId, updateData) => {
+  const { name, email, phone, dateOfBirth, gender, address } = updateData;
+  const user = await User.findById(userId);
+  if (!user) {
+    throw withStatus("User not found", 404);
+  }
+
+  if (name) user.name = name;
+  if (email) user.email = email;
+  await user.save();
+
+  if (user.employee) {
+    const employeeUpdates = {};
+    if (phone !== undefined) employeeUpdates.phone = phone;
+    if (dateOfBirth !== undefined) employeeUpdates.dateOfBirth = dateOfBirth;
+    if (gender !== undefined) employeeUpdates.gender = gender;
+    if (address !== undefined) employeeUpdates.address = address;
+    if (name) {
+      const parts = name.trim().split(" ");
+      employeeUpdates.firstName = parts[0];
+      employeeUpdates.lastName = parts.slice(1).join(" ") || "";
+    }
+    if (email) employeeUpdates.email = email;
+
+    const Employee = require("../../models/Employee");
+    await Employee.findByIdAndUpdate(user.employee, employeeUpdates, { new: true });
+  }
+
+  return User.findById(userId).populate("employee");
 };
 
 const changeCurrentUserPassword = async (userId, currentPassword, newPassword) => {
@@ -73,7 +96,7 @@ const changeCurrentUserPassword = async (userId, currentPassword, newPassword) =
 };
 
 const getUsers = async () => {
-  return User.find().populate("employee", "firstName lastName employeeId department");
+  return User.find().populate("employee");
 };
 
 const toggleStatus = async (id) => {
