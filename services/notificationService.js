@@ -1,9 +1,10 @@
 // @ts-nocheck
 
 const Notification = require("../models/Notification");
+const pushNotificationService = require("./pushNotificationService");
 
 const createNotification = async ({ recipientUser, recipientRole, title, message, type, link }) => {
-  return Notification.create({
+  const notification = await Notification.create({
     recipientUser: recipientUser || null,
     recipientRole: recipientRole || "",
     title,
@@ -11,6 +12,29 @@ const createNotification = async ({ recipientUser, recipientRole, title, message
     type: type || "info",
     link: link || "",
   });
+
+  // Trigger mobile push notifications asynchronously without blocking or breaking main flow
+  try {
+    setImmediate(() => {
+      pushNotificationService
+        .sendPushNotificationToUsers({
+          recipientUser,
+          recipientRole,
+          title,
+          message,
+          type: notification.type,
+          link: notification.link,
+          notificationId: notification._id,
+        })
+        .catch((err) => {
+          console.error("[PushNotification] Async push dispatch failed:", err.message);
+        });
+    });
+  } catch (err) {
+    console.error("[PushNotification] Failed to schedule push dispatch:", err.message);
+  }
+
+  return notification;
 };
 
 const getNotificationsForUser = async (user, { limit = 10, unreadOnly = false } = {}) => {
