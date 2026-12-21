@@ -6,10 +6,25 @@ const User = require("../models/User");
 const EXPO_PUSH_HOST = "exp.host";
 const EXPO_PUSH_PATH = "/--/api/v2/push/send";
 const EXPO_CHUNK_SIZE = 100;
-const EXPO_TOKEN_REGEX = /^(ExponentPushToken|ExpoPushToken)\[[^\]]+\]$/;
+const MAX_EXPO_TOKEN_LENGTH = 256;
+const MAX_DEVICES_PER_USER = 10;
+const EXPO_TOKEN_REGEX = /^(ExponentPushToken|ExpoPushToken)\[[^\]\s]+\]$/;
+
+const sanitizeLogText = (value) => {
+  if (value === null || value === undefined) return "Unknown error";
+  return String(value)
+    .replace(/(ExponentPushToken|ExpoPushToken)\[[^\]]*\]/gi, "$1[REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [REDACTED]");
+};
 
 const isValidExpoPushToken = (token) => {
-  return typeof token === "string" && EXPO_TOKEN_REGEX.test(token.trim());
+  if (typeof token !== "string") return false;
+  const clean = token.trim();
+  return (
+    clean.length > 0 &&
+    clean.length <= MAX_EXPO_TOKEN_LENGTH &&
+    EXPO_TOKEN_REGEX.test(clean)
+  );
 };
 
 const normalizePlatform = (platform) => {
@@ -51,11 +66,14 @@ const postToExpoPushApi = (messages) => {
             if (res.statusCode >= 200 && res.statusCode < 300) {
               resolve(parsed);
             } else {
-              const errMsg = parsed?.errors?.[0]?.message || `Expo Push API HTTP ${res.statusCode}`;
+              const errCode = parsed?.errors?.[0]?.code;
+              const errMsg = errCode
+                ? `Expo Push API error (${sanitizeLogText(errCode)}, HTTP ${res.statusCode})`
+                : `Expo Push API HTTP ${res.statusCode}`;
               reject(new Error(errMsg));
             }
           } catch (parseErr) {
-            reject(new Error(`Invalid JSON response from Expo Push API: ${parseErr.message}`));
+            reject(new Error(`Invalid JSON response from Expo Push API: ${sanitizeLogText(parseErr.message)}`));
           }
         });
       }
@@ -82,7 +100,7 @@ const removeInvalidTokens = async (tokens) => {
       { $pull: { pushTokens: { token: { $in: tokens } } } }
     );
   } catch (err) {
-    console.error("[PushNotification] Failed to prune unregistered tokens:", err.message);
+    console.error("[PushNotification] Failed to prune unregistered tokens:", sanitizeLogText(err?.message));
   }
 };
 
@@ -102,10 +120,8 @@ const sendExpoPushMessages = async (messages) => {
         if (ticket?.status === "error") {
           const failedToken = chunk[idx]?.to;
           const errorCode = ticket?.details?.error;
-          console.warn(
-            `[PushNotification] Delivery ticket error (${errorCode || "unknown"}):`,
-            ticket?.message || "Unknown Expo push error"
-          );
+          const safeCode = sanitizeLogText(errorCode || "unknown");
+          console.warn(`[PushNotification] Delivery ticket failed (code=${safeCode}).`);
           if (errorCode === "DeviceNotRegistered" && failedToken) {
             unregisteredTokens.push(failedToken);
           }
@@ -118,7 +134,7 @@ const sendExpoPushMessages = async (messages) => {
 
       results.push(...tickets);
     } catch (err) {
-      console.error("[PushNotification] Expo Push API chunk failed:", err.message);
+      console.error("[PushNotification] Expo Push API chunk failed:", sanitizeLogText(err?.message));
     }
   }
 
@@ -128,12 +144,12 @@ const sendExpoPushMessages = async (messages) => {
 const registerUserDeviceToken = async (userId, { token, platform = "android" }) => {
   const cleanToken = typeof token === "string" ? token.trim() : "";
   if (!isValidExpoPushToken(cleanToken)) {
-    const err = new Error("Invalid Expo push token format");
+    const err = new Error("Invalid Expo push token format or length");
     err.statusCode = 400;
     throw err;
   }
 
-  const user = await User.findById(userId).select("+pushTokens");
+  const user = await User.findById(userId).select("_id isActive").lean();
   if (!user) {
     const err = new Error("User not found");
     err.statusCode = 404;
@@ -146,6 +162,7 @@ const registerUserDeviceToken = async (userId, { token, platform = "android" }) 
   }
 
   const normalizedPlatform = normalizePlatform(platform);
+  const now = new Date();
 
   // Ensure this physical device token is detached from any previous user on the same device
   await User.updateMany(
@@ -153,20 +170,58 @@ const registerUserDeviceToken = async (userId, { token, platform = "android" }) 
     { $pull: { pushTokens: { token: cleanToken } } }
   );
 
-  const existingIndex = (user.pushTokens || []).findIndex((t) => t.token === cleanToken);
-  if (existingIndex >= 0) {
-    user.pushTokens[existingIndex].platform = normalizedPlatform;
-    user.pushTokens[existingIndex].createdAt = new Date();
-  } else {
-    user.pushTokens.push({
-      token: cleanToken,
-      platform: normalizedPlatform,
-      createdAt: new Date(),
-    });
+  // Atomically refresh metadata if this device token is already registered for this user
+  const existingUpdate = await User.updateOne(
+    { _id: user._id, "pushTokens.token": cleanToken },
+    {
+      $set: {
+        "pushTokens.$.platform": normalizedPlatform,
+        "pushTokens.$.createdAt": now,
+      },
+    }
+  );
+
+  if (existingUpdate.matchedCount > 0) {
+    return { token: cleanToken, platform: normalizedPlatform };
   }
 
-  await user.save({ validateBeforeSave: false });
-  return { token: cleanToken, platform: normalizedPlatform };
+  // Atomically append token only if not already present and user has fewer than MAX_DEVICES_PER_USER tokens
+  const limitIndexKey = `pushTokens.${MAX_DEVICES_PER_USER - 1}`;
+  const pushResult = await User.updateOne(
+    {
+      _id: user._id,
+      "pushTokens.token": { $ne: cleanToken },
+      [limitIndexKey]: { $exists: false },
+    },
+    {
+      $push: {
+        pushTokens: {
+          token: cleanToken,
+          platform: normalizedPlatform,
+          createdAt: now,
+        },
+      },
+    }
+  );
+
+  if (pushResult.matchedCount > 0) {
+    return { token: cleanToken, platform: normalizedPlatform };
+  }
+
+  // If a concurrent request registered the exact same token first, treat as idempotent success
+  const alreadyPresent = await User.exists({
+    _id: user._id,
+    "pushTokens.token": cleanToken,
+  });
+  if (alreadyPresent) {
+    return { token: cleanToken, platform: normalizedPlatform };
+  }
+
+  const err = new Error(
+    `Maximum limit of ${MAX_DEVICES_PER_USER} registered devices reached. Please sign out from another device first.`
+  );
+  err.statusCode = 400;
+  throw err;
 };
 
 const unregisterUserDeviceToken = async (userId, token) => {
@@ -271,11 +326,14 @@ const sendPushNotificationToUsers = async ({
 
     await sendExpoPushMessages(messages);
   } catch (err) {
-    console.error("[PushNotification] sendPushNotificationToUsers error:", err.message);
+    console.error("[PushNotification] sendPushNotificationToUsers error:", sanitizeLogText(err?.message));
   }
 };
 
 module.exports = {
+  MAX_EXPO_TOKEN_LENGTH,
+  MAX_DEVICES_PER_USER,
+  sanitizeLogText,
   isValidExpoPushToken,
   registerUserDeviceToken,
   unregisterUserDeviceToken,

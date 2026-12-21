@@ -24,9 +24,17 @@ const checkIn = async (req, res) => {
           type: "attendance_checkin",
           link: "/attendance",
         })
-        .catch((err) => console.error("[PushNotification] Check-in push error:", err.message));
+        .catch((err) =>
+          console.error(
+            "[PushNotification] Check-in push error:",
+            pushNotificationService.sanitizeLogText(err?.message)
+          )
+        );
     } catch (pushErr) {
-      console.error("[PushNotification] Check-in push schedule error:", pushErr.message);
+      console.error(
+        "[PushNotification] Check-in push schedule error:",
+        pushNotificationService.sanitizeLogText(pushErr?.message)
+      );
     }
 
     return sendSuccess(res, record, "Checked in successfully", 201);
@@ -58,9 +66,17 @@ const checkOut = async (req, res) => {
           type: "attendance_checkout",
           link: "/attendance",
         })
-        .catch((err) => console.error("[PushNotification] Check-out push error:", err.message));
+        .catch((err) =>
+          console.error(
+            "[PushNotification] Check-out push error:",
+            pushNotificationService.sanitizeLogText(err?.message)
+          )
+        );
     } catch (pushErr) {
-      console.error("[PushNotification] Check-out push schedule error:", pushErr.message);
+      console.error(
+        "[PushNotification] Check-out push schedule error:",
+        pushNotificationService.sanitizeLogText(pushErr?.message)
+      );
     }
 
     return sendSuccess(res, record, "Checked out successfully");

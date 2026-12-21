@@ -27,11 +27,17 @@ const createNotification = async ({ recipientUser, recipientRole, title, message
           notificationId: notification._id,
         })
         .catch((err) => {
-          console.error("[PushNotification] Async push dispatch failed:", err.message);
+          console.error(
+            "[PushNotification] Async push dispatch failed:",
+            pushNotificationService.sanitizeLogText(err?.message)
+          );
         });
     });
   } catch (err) {
-    console.error("[PushNotification] Failed to schedule push dispatch:", err.message);
+    console.error(
+      "[PushNotification] Failed to schedule push dispatch:",
+      pushNotificationService.sanitizeLogText(err?.message)
+    );
   }
 
   return notification;

@@ -58,6 +58,7 @@ const userSchema = new mongoose.Schema(
                         type: String,
                         required: true,
                         trim: true,
+                        maxlength: [256, "Push token cannot exceed 256 characters"],
                     },
                     platform: {
                         type: String,
